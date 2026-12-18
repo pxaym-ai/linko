@@ -58,6 +58,7 @@ document.getElementById("result").innerText =
   typeof window.supabase === "undefined"
     ? "Supabase SDK 加载失败"
     : "Supabase SDK 加载成功";
+    alert("JavaScript 已经开始运行");
     const supabase = window.supabase.createClient(
       SUPABASE_URL,
       SUPABASE_KEY
