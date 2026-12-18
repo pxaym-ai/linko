@@ -1,0 +1,80 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LINKO 客服中心</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 30px 20px;
+      font-family: Arial, sans-serif;
+      background: #f7f5ef;
+      color: #333;
+    }
+    .container {
+      max-width: 420px;
+      margin: 70px auto;
+      padding: 28px;
+      background: white;
+      border-radius: 18px;
+      text-align: center;
+      box-shadow: 0 5px 25px #0000000d;
+    }
+    h1 { letter-spacing: 3px; }
+    p { color: #777; line-height: 1.7; }
+    button {
+      width: 100%;
+      padding: 15px;
+      margin-top: 20px;
+      border: 0;
+      border-radius: 10px;
+      background: #333;
+      color: white;
+      font-size: 16px;
+    }
+    #result {
+      margin-top: 22px;
+      overflow-wrap: anywhere;
+      font-size: 14px;
+      line-height: 1.8;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>LINKO</h1>
+    <p>欢迎来到客服中心<br>无需注册，点击下方按钮即可进入测试</p>
+    <button onclick="guestLogin()">匿名登录测试</button>
+    <div id="result">等待登录……</div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://mcyqzeytpdqbfungakqz.supabase.co/rest/v1/";
+    const SUPABASE_KEY = "sb_publishable_LkL7cHEdDmSOYk-Ar48z1Q_OkTwaBvR";
+
+    const supabase = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_KEY
+    );
+
+    async function guestLogin() {
+      const result = document.getElementById("result");
+      result.innerText = "正在登录……";
+
+      const { data, error } =
+        await supabase.auth.signInAnonymously();
+
+      if (error) {
+        result.innerText = "登录失败：" + error.message;
+        return;
+      }
+
+      result.innerText =
+        "匿名登录成功！\n访客UID：\n" + data.user.id;
+    }
+  </script>
+</body>
+</html>
