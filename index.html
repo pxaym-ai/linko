@@ -249,19 +249,47 @@ async function loadAgents() {
     agentList.innerHTML = "";
 
     data.forEach(function(agent) {
-      const button = document.createElement("button");
+  const button = document.createElement("button");
 
-      button.type = "button";
-      button.innerText = "联系 " + agent.nickname;
-      button.style.width = "100%";
-      button.style.padding = "14px";
-      button.style.marginTop = "10px";
+  button.type = "button";
+  button.innerText = "联系 " + agent.nickname;
+  button.style.width = "100%";
+  button.style.padding = "14px";
+  button.style.marginTop = "10px";
 
-      agentList.appendChild(button);
-    });
+  button.addEventListener("click", function() {
+    startConversation(agent.agent_id);
+  });
+
+  agentList.appendChild(button);
+});
 
   } catch (error) {
     agentList.innerText = "客服列表加载失败：" + error.message;
+  }
+}
+    async function startConversation(agentId) {
+  const agentList = document.getElementById("agentList");
+
+  agentList.innerText = "正在创建客服会话……";
+
+  try {
+    const { data, error } = await supabaseClient.rpc(
+      "start_guest_conversation",
+      {
+        p_code: "ACE888",
+        p_agent_id: agentId
+      }
+    );
+
+    if (error) throw error;
+
+    agentList.innerText =
+      "客服会话创建成功！\n" + JSON.stringify(data);
+
+  } catch (error) {
+    agentList.innerText =
+      "创建会话失败：" + error.message;
   }
 }
   </script>
