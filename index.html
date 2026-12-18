@@ -117,6 +117,26 @@
 <div id="agentArea" style="display:none;">
   <h3>请选择客服</h3>
   <div id="agentList">正在加载客服……</div>
+  <div id="chatArea" style="display:none;">
+  <h3 id="chatTitle">正在与客服聊天</h3>
+
+  <div id="messageList"
+       style="height:350px;overflow-y:auto;border:1px solid #ddd;padding:12px;margin-bottom:12px;">
+    暂无消息
+  </div>
+
+  <div style="display:flex;gap:8px;">
+    <input
+      id="messageInput"
+      type="text"
+      placeholder="请输入消息……"
+      style="flex:1;padding:12px;"
+    >
+    <button id="sendButton" type="button">
+      发送
+    </button>
+  </div>
+</div>
 </div>
 
   <script>
