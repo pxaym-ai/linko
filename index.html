@@ -47,12 +47,12 @@
   <div class="container">
     <h1>LINKO</h1>
     <p>欢迎来到客服中心<br>无需注册，点击下方按钮即可进入测试</p>
-    <button onclick="document.getElementById('result').innerText='按钮已触发'">匿名登录测试</button>
+    <button onclick="guestLogin()">匿名登录测试</button>
     <div id="result">等待登录……</div>
   </div>
 
   <script>
-    const SUPABASE_URL = "https://mcyqzeytpdqbfungakqz.supabase.co/rest/v1/";
+    const SUPABASE_URL = "https://mcyqzeytpdqbfungakqz.supabase.co";
     const SUPABASE_KEY = "sb_publishable_LkL7cHEdDmSOYk-Ar48z1Q_OkTwaBvR";
 
     const supabase = window.supabase.createClient(
