@@ -278,8 +278,8 @@ async function loadAgents() {
   button.style.marginTop = "10px";
 
   button.addEventListener("click", function() {
-    startConversation(agent.agent_id);
-  });
+  startConversation(agent.agent_id, agent.nickname);
+});
 
   agentList.appendChild(button);
 });
@@ -288,7 +288,11 @@ async function loadAgents() {
     agentList.innerText = "客服列表加载失败：" + error.message;
   }
 }
-    async function startConversation(agentId) {
+    let currentConversationId = null;
+
+async function startConversation(agentId, agentNickname) {
+  const agentArea = document.getElementById("agentArea");
+  const chatArea = document.getElementById("chatArea");
   const agentList = document.getElementById("agentList");
 
   agentList.innerText = "正在创建客服会话……";
@@ -304,8 +308,13 @@ async function loadAgents() {
 
     if (error) throw error;
 
-    agentList.innerText =
-      "客服会话创建成功！\n" + JSON.stringify(data);
+    currentConversationId = data;
+
+    document.getElementById("chatTitle").innerText =
+      "正在与 " + agentNickname + " 聊天";
+
+    agentArea.style.display = "none";
+    chatArea.style.display = "block";
 
   } catch (error) {
     agentList.innerText =
