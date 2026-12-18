@@ -61,20 +61,35 @@
     );
 
     async function guestLogin() {
-      const result = document.getElementById("result");
-      result.innerText = "正在登录……";
+  const result = document.getElementById("result");
+  result.innerText = "正在登录……";
 
-      const { data, error } =
-        await supabase.auth.signInAnonymously();
+  try {
+    const loginPromise = supabase.auth.signInAnonymously();
 
-      if (error) {
-        result.innerText = "登录失败：" + error.message;
-        return;
-      }
+    const timeoutPromise = new Promise((_, reject) => {
+      setTimeout(() => {
+        reject(new Error("连接超时，请检查网络或 Supabase 设置"));
+      }, 15000);
+    });
 
-      result.innerText =
-        "匿名登录成功！\n访客UID：\n" + data.user.id;
+    const { data, error } = await Promise.race([
+      loginPromise,
+      timeoutPromise
+    ]);
+
+    if (error) {
+      result.innerText = "登录失败：" + error.message;
+      return;
     }
+
+    result.innerText =
+      "匿名登录成功！\n访客UID：\n" + data.user.id;
+
+  } catch (error) {
+    result.innerText = "发生错误：" + error.message;
+  }
+}
   </script>
 </body>
 </html>
