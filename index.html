@@ -97,9 +97,27 @@
   <button id="verifyButton" type="button">
     验证邀请码
   </button>
+  <div id="inviteArea" style="display:none;">
+  <h3>请输入邀请码</h3>
+
+  <input
+    id="inviteCode"
+    type="text"
+    placeholder="请输入邀请码"
+    style="width:100%;padding:12px;"
+  >
+
+  <button id="verifyButton" type="button">
+    验证邀请码
+  </button>
+
   <div id="inviteResult"></div>
 </div>
-  </div>
+
+<div id="agentArea" style="display:none;">
+  <h3>请选择客服</h3>
+  <div id="agentList">正在加载客服……</div>
+</div>
 
   <script>
     const SUPABASE_URL =
@@ -195,8 +213,9 @@ document.getElementById("verifyButton").addEventListener("click", async function
     }
 
     if (data === true) {
-      inviteResult.innerText = "邀请码验证成功！欢迎进入 LINKO 客服中心。";
-    } else {
+  inviteResult.innerText = "邀请码验证成功！";
+  await loadAgents();
+} else {
       inviteResult.innerText = "邀请码错误，请重新输入。";
     }
 
@@ -207,6 +226,44 @@ document.getElementById("verifyButton").addEventListener("click", async function
     verifyButton.disabled = false;
   }
 });
+    // 加载客服列表
+async function loadAgents() {
+  const agentArea = document.getElementById("agentArea");
+  const agentList = document.getElementById("agentList");
+
+  agentArea.style.display = "block";
+  agentList.innerText = "正在加载客服……";
+
+  try {
+    const { data, error } = await supabaseClient.rpc(
+      "get_ace888_agents"
+    );
+
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      agentList.innerText = "目前没有可用客服";
+      return;
+    }
+
+    agentList.innerHTML = "";
+
+    data.forEach(function(agent) {
+      const button = document.createElement("button");
+
+      button.type = "button";
+      button.innerText = "联系 " + agent.nickname;
+      button.style.width = "100%";
+      button.style.padding = "14px";
+      button.style.marginTop = "10px";
+
+      agentList.appendChild(button);
+    });
+
+  } catch (error) {
+    agentList.innerText = "客服列表加载失败：" + error.message;
+  }
+}
   </script>
 
 </body>
