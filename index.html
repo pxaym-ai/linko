@@ -54,7 +54,10 @@
   <script>
     const SUPABASE_URL = "https://mcyqzeytpdqbfungakqz.supabase.co";
     const SUPABASE_KEY = "sb_publishable_LkL7cHEdDmSOYk-Ar48z1Q_OkTwaBvR";
-
+document.getElementById("result").innerText =
+  typeof window.supabase === "undefined"
+    ? "Supabase SDK 加载失败"
+    : "Supabase SDK 加载成功";
     const supabase = window.supabase.createClient(
       SUPABASE_URL,
       SUPABASE_KEY
