@@ -81,6 +81,24 @@
     </button>
 
     <div id="result">网页已加载，等待登录……</div>
+
+<div id="loginArea">
+  <p>请先完成匿名登录</p>
+</div>
+
+<div id="inviteArea" style="display:none;">
+  <h3>请输入邀请码</h3>
+  <input
+    id="inviteCode"
+    type="text"
+    placeholder="请输入邀请码"
+    style="width:100%;padding:12px;"
+  >
+  <button id="verifyButton" type="button">
+    验证邀请码
+  </button>
+  <div id="inviteResult"></div>
+</div>
   </div>
 
   <script>
@@ -139,7 +157,10 @@
         }
 
         result.innerText =
-          "匿名登录成功！\n\n访客 UID：\n" + data.user.id;
+  "匿名登录成功！\n访客 UID：" + data.user.id;
+
+document.getElementById("loginArea").style.display = "none";
+document.getElementById("inviteArea").style.display = "block";
 
       } catch (error) {
         result.innerText =
@@ -149,6 +170,43 @@
         button.disabled = false;
       }
     });
+    // 邀请码验证
+document.getElementById("verifyButton").addEventListener("click", async function () {
+  const code = document.getElementById("inviteCode").value.trim();
+  const inviteResult = document.getElementById("inviteResult");
+  const verifyButton = document.getElementById("verifyButton");
+
+  if (!code) {
+    inviteResult.innerText = "请输入邀请码";
+    return;
+  }
+
+  verifyButton.disabled = true;
+  inviteResult.innerText = "正在验证……";
+
+  try {
+    const { data, error } = await supabaseClient.rpc(
+      "verify_invite_code",
+      { p_code: code }
+    );
+
+    if (error) {
+      throw error;
+    }
+
+    if (data === true) {
+      inviteResult.innerText = "邀请码验证成功！欢迎进入 LINKO 客服中心。";
+    } else {
+      inviteResult.innerText = "邀请码错误，请重新输入。";
+    }
+
+  } catch (error) {
+    inviteResult.innerText = "验证失败：" + error.message;
+
+  } finally {
+    verifyButton.disabled = false;
+  }
+});
   </script>
 
 </body>
