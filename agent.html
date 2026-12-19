@@ -389,6 +389,7 @@ async function enterWorkspace(user) {
   }, 4000);
 }
 
+
 async function loadConversations() {
   if (!currentUser) return;
 
@@ -407,34 +408,55 @@ async function loadConversations() {
 
   conversations = data || [];
 
-// 查询所有访客未读消息
-const unreadCounts = {};
+  // 查询访客备注名称
+  const visitorNames = {};
+  const visitorIds = [
+    ...new Set(conversations.map(item => item.user_id).filter(Boolean))
+  ];
 
-const { data: unreadMessages, error: unreadError } = await supabaseClient
-  .from("messages")
-  .select("conversation_id")
-  .is("read_at", null)
-  .neq("sender_id", currentUser.id);
+  if (visitorIds.length > 0) {
+    const { data: labels, error: labelError } = await supabaseClient
+      .from("visitor_labels")
+      .select("visitor_id, display_name")
+      .eq("agent_id", currentUser.id)
+      .in("visitor_id", visitorIds);
 
-if (!unreadError && unreadMessages) {
-  unreadMessages.forEach(message => {
-    unreadCounts[message.conversation_id] =
-      (unreadCounts[message.conversation_id] || 0) + 1;
-  });
-}
+    if (!labelError && labels) {
+      labels.forEach(label => {
+        visitorNames[label.visitor_id] = label.display_name;
+      });
+    }
+  }
+
+  // 查询所有访客未读消息
+  const unreadCounts = {};
+
+  const { data: unreadMessages, error: unreadError } = await supabaseClient
+    .from("messages")
+    .select("conversation_id")
+    .is("read_at", null)
+    .neq("sender_id", currentUser.id);
+
+  if (!unreadError && unreadMessages) {
+    unreadMessages.forEach(message => {
+      unreadCounts[message.conversation_id] =
+        (unreadCounts[message.conversation_id] || 0) + 1;
+    });
+  }
 
   // 未读会话置顶，其余会话保持原有更新时间排序
-conversations.sort((a, b) => {
-  const aUnread = unreadCounts[a.id] || 0;
-  const bUnread = unreadCounts[b.id] || 0;
+  conversations.sort((a, b) => {
+    const aUnread = unreadCounts[a.id] || 0;
+    const bUnread = unreadCounts[b.id] || 0;
 
-  if (aUnread > 0 && bUnread === 0) return -1;
-  if (aUnread === 0 && bUnread > 0) return 1;
+    if (aUnread > 0 && bUnread === 0) return -1;
+    if (aUnread === 0 && bUnread > 0) return 1;
 
-  return new Date(b.updated_at || b.created_at) -
-         new Date(a.updated_at || a.created_at);
-});
-$("conversationCount").textContent = "(" + conversations.length + ")";
+    return new Date(b.updated_at || b.created_at) -
+           new Date(a.updated_at || a.created_at);
+  });
+
+  $("conversationCount").textContent = "(" + conversations.length + ")";
 
   if (!conversations.length) {
     $("conversationList").innerHTML =
@@ -447,13 +469,15 @@ $("conversationCount").textContent = "(" + conversations.length + ")";
       ? item.user_id.slice(0, 8)
       : "未知访客";
 
+    const displayName = visitorNames[item.user_id] || "访客 " + shortId;
+
     return `
       <div class="conversation ${item.id === currentConversationId ? "active" : ""}"
            data-id="${escapeHTML(item.id)}">
         <div class="visitor-name">
-  访客 ${escapeHTML(shortId)}
-  ${unreadCounts[item.id] ? `<span class="unread-badge">${unreadCounts[item.id]}</span>` : ""}
-</div>
+          ${escapeHTML(displayName)}
+          ${unreadCounts[item.id] ? `<span class="unread-badge">${unreadCounts[item.id]}</span>` : ""}
+        </div>
         <div class="visitor-id">ID：${escapeHTML(item.user_id)}</div>
         <div class="conversation-time">
           ${escapeHTML(item.status)} · ${escapeHTML(formatTime(item.updated_at || item.created_at))}
@@ -468,6 +492,7 @@ $("conversationCount").textContent = "(" + conversations.length + ")";
     });
   });
 }
+
 
 async function openConversation(conversationId) {
   currentConversationId = conversationId;
