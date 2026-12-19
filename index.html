@@ -346,6 +346,8 @@ async function startConversation(agentId, agentNickname) {
       "创建会话失败：" + error.message;
   }
 }
+    document.getElementById("sendButton")
+  .addEventListener("click", sendMessage);
     async function loadMessages() {
   const messageList = document.getElementById("messageList");
 
