@@ -7,111 +7,565 @@
   <title>LINKO 客服工作台</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 24px;
-      min-height: 100vh;
-      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f3f5f8;
+      color: #202938;
+    }
+    button, input { font: inherit; }
+    .topbar {
+      height: 60px;
+      background: #172337;
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+    }
+    .brand { font-size: 19px; font-weight: 700; }
+    .top-right { display: flex; align-items: center; gap: 12px; }
+    .top-right span { font-size: 13px; color: #d5deeb; }
+    .small-btn {
+      border: 1px solid #64748b;
+      color: white;
+      background: transparent;
+      border-radius: 7px;
+      padding: 7px 12px;
+      cursor: pointer;
+    }
+    .login-wrap {
+      width: min(420px, calc(100% - 32px));
+      margin: 80px auto;
+      background: white;
+      padding: 28px;
+      border-radius: 14px;
+      box-shadow: 0 8px 30px #17233712;
+    }
+    h2 { margin: 0 0 22px; }
+    .field { margin-bottom: 15px; }
+    .field label {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 7px;
+      color: #526174;
+    }
+    .field input {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #d8dee8;
+      border-radius: 8px;
+      outline: none;
+    }
+    .field input:focus { border-color: #3478e5; }
+    .primary {
+      width: 100%;
+      border: 0;
+      border-radius: 8px;
+      background: #2869d8;
+      color: white;
+      padding: 12px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .primary:disabled { opacity: .6; cursor: wait; }
+    .message {
+      margin-top: 13px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #d04444;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    #workspace {
+      display: none;
+      height: calc(100dvh - 60px);
+      min-height: 400px;
+      padding: 14px;
+    }
+    .chat-layout {
+      display: flex;
+      height: 100%;
+      background: white;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 3px 16px #1723370c;
+    }
+    .sidebar {
+      width: 320px;
+      flex-shrink: 0;
+      border-right: 1px solid #e8edf3;
+      display: flex;
+      flex-direction: column;
+    }
+    .sidebar-head {
+      padding: 17px;
+      border-bottom: 1px solid #e8edf3;
+      font-weight: 700;
+    }
+    #conversationList { overflow-y: auto; flex: 1; }
+    .conversation {
+      padding: 15px 16px;
+      border-bottom: 1px solid #f0f2f5;
+      cursor: pointer;
+    }
+    .conversation:hover { background: #f6f8fc; }
+    .conversation.active { background: #edf4ff; }
+    .visitor-name { font-weight: 600; font-size: 14px; }
+    .visitor-id {
+      color: #8994a4;
+      font-size: 11px;
+      margin-top: 5px;
+      overflow-wrap: anywhere;
+    }
+    .conversation-time {
+      color: #9aa3b1;
+      font-size: 11px;
+      margin-top: 6px;
+    }
+    .chat-panel {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .chat-head {
+      height: 60px;
+      flex-shrink: 0;
+      border-bottom: 1px solid #e8edf3;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      font-weight: 600;
+    }
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      background: #f8fafc;
+    }
+    .empty {
+      height: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #f5f3ee;
-      font-family: Arial, sans-serif;
+      color: #9aa3b1;
+      font-size: 14px;
+      text-align: center;
+      padding: 20px;
     }
-    .login-box {
-      width: 100%;
-      max-width: 380px;
-      padding: 30px;
-      box-sizing: border-box;
+    .msg-row { display: flex; margin: 12px 0; }
+    .msg-row.mine { justify-content: flex-end; }
+    .bubble {
+      max-width: min(75%, 520px);
+      padding: 10px 13px;
+      border-radius: 12px;
       background: white;
-      border-radius: 16px;
-      box-shadow: 0 8px 30px rgba(0,0,0,.06);
+      border: 1px solid #e8edf3;
+      font-size: 14px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
     }
-    h2 { text-align: center; color: #292929; }
-    p { text-align: center; color: #777; }
-    input, button {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 14px;
-      margin-top: 14px;
-      border-radius: 8px;
-      font-size: 16px;
-    }
-    input {
-      border: 1px solid #ddd;
-    }
-    button {
-      border: none;
-      background: #292929;
+    .mine .bubble {
+      background: #2869d8;
+      border-color: #2869d8;
       color: white;
+    }
+    .msg-time {
+      font-size: 10px;
+      color: #9aa3b1;
+      margin-top: 5px;
+    }
+    .mine .msg-time { text-align: right; color: #d9e7ff; }
+    .composer {
+      display: flex;
+      gap: 10px;
+      padding: 13px;
+      border-top: 1px solid #e8edf3;
+    }
+    .composer input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid #d8dee8;
+      border-radius: 8px;
+      padding: 11px 12px;
+      outline: none;
+    }
+    .send-btn {
+      border: 0;
+      border-radius: 8px;
+      background: #2869d8;
+      color: white;
+      padding: 0 20px;
       cursor: pointer;
     }
-    #result {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      font-size: 14px;
-      color: #b42318;
+    .send-btn:disabled { opacity: .5; }
+    .muted { color: #9aa3b1; font-size: 13px; padding: 18px; }
+    @media (max-width: 650px) {
+      #workspace { padding: 0; height: calc(100dvh - 60px); }
+      .chat-layout { border-radius: 0; }
+      .sidebar { width: 115px; }
+      .sidebar-head { padding: 14px 9px; font-size: 13px; }
+      .conversation { padding: 12px 9px; }
+      .visitor-name { font-size: 12px; }
+      .visitor-id { font-size: 10px; }
+      .conversation-time { font-size: 10px; }
+      #messages { padding: 12px; }
+      .bubble { max-width: 88%; font-size: 13px; }
+      .composer { padding: 9px; gap: 6px; }
+      .send-btn { padding: 0 13px; }
+      .topbar { padding: 0 12px; }
+      .brand { font-size: 16px; }
+      .top-right { gap: 7px; }
+      .top-right span { font-size: 11px; }
     }
   </style>
 </head>
 <body>
-  <div class="login-box">
-    <h2>LINKO 客服工作台</h2>
-    <p>客服账号登录</p>
 
-    <input id="email" type="email"
-      placeholder="客服邮箱"
-      value="dzdzdz2001@outlook.com">
-
-    <input id="password" type="password"
-      placeholder="请输入密码">
-
-    <button id="loginButton">登录</button>
-    <p id="result"></p>
+<header class="topbar">
+  <div class="brand">LINKO 客服工作台</div>
+  <div class="top-right">
+    <span id="agentInfo">未登录</span>
+    <button class="small-btn" id="logoutBtn" style="display:none">退出登录</button>
   </div>
+</header>
 
-  <script>
-    const SUPABASE_URL = "https://mcyqzeytpdqbfungakqz.supabase.co";
+<section class="login-wrap" id="loginPanel">
+  <h2>客服登录</h2>
+  <form id="loginForm">
+    <div class="field">
+      <label>邮箱</label>
+      <input id="email" type="email" required autocomplete="username"
+             placeholder="请输入客服邮箱">
+    </div>
+    <div class="field">
+      <label>密码</label>
+      <input id="password" type="password" required
+             autocomplete="current-password" placeholder="请输入密码">
+    </div>
+    <button class="primary" id="loginBtn" type="submit">登录工作台</button>
+  </form>
+  <div class="message" id="loginMessage"></div>
+</section>
 
-    // 这里保留你原来 index.html 中的 Publishable Key
-    const SUPABASE_KEY = "sb_publishable_LkL7cHEdDmSOYk-Ar48z1Q_OkTwaBvR";
+<section id="workspace">
+  <div class="chat-layout">
+    <aside class="sidebar">
+      <div class="sidebar-head">我的会话 <span id="conversationCount"></span></div>
+      <div id="conversationList">
+        <div class="muted">正在加载会话...</div>
+      </div>
+    </aside>
 
-    const supabaseClient = window.supabase.createClient(
-      SUPABASE_URL,
-      SUPABASE_KEY
-    );
+    <main class="chat-panel">
+      <div class="chat-head" id="chatTitle">请选择一个会话</div>
+      <div id="messages">
+        <div class="empty">请选择左侧访客会话，开始沟通</div>
+      </div>
+      <form class="composer" id="sendForm">
+        <input id="messageInput" type="text" placeholder="选择会话后输入消息..."
+               autocomplete="off" disabled>
+        <button class="send-btn" id="sendBtn" type="submit" disabled>发送</button>
+      </form>
+    </main>
+  </div>
+</section>
 
-    document.getElementById("loginButton")
-      .addEventListener("click", async function () {
-        const email = document.getElementById("email").value.trim();
-        const password = document.getElementById("password").value;
-        const result = document.getElementById("result");
-        const button = this;
+<script>
+const SUPABASE_URL = "https://mcyqzeytpdqbfungakqz.supabase.co";
+const SUPABASE_KEY = "sb_publishable_LkL7cHEdDmSOYk-Ar48z1Q_OkTwaBvR";
+const ORGANIZATION_ID = "908385ad-c90a-40f8-8a2f-d9caabb2d4c1";
 
-        button.disabled = true;
-        result.style.color = "#777";
-        result.innerText = "正在登录……";
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
 
-        try {
-          const { data, error } =
-            await supabaseClient.auth.signInWithPassword({
-              email,
-              password
-            });
+let currentUser = null;
+let currentConversationId = null;
+let conversations = [];
+let refreshTimer = null;
+let loadingMessages = false;
 
-          if (error) throw error;
+const $ = id => document.getElementById(id);
 
-          result.style.color = "green";
-          result.innerText =
-            "登录成功！客服 UID：" + data.user.id;
+function showLoginMessage(message, success = false) {
+  $("loginMessage").style.color = success ? "#16834a" : "#d04444";
+  $("loginMessage").textContent = message;
+}
 
-        } catch (error) {
-          result.style.color = "#b42318";
-          result.innerText = "登录失败：" + error.message;
-        } finally {
-          button.disabled = false;
-        }
-      });
-  </script>
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function formatTime(value) {
+  if (!value) return "";
+  return new Date(value).toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+async function enterWorkspace(user) {
+  currentUser = user;
+  showLoginMessage("正在验证客服身份...");
+
+  const { data: member, error: memberError } = await supabaseClient
+    .from("organization_members")
+    .select("organization_id, role, status")
+    .eq("organization_id", ORGANIZATION_ID)
+    .eq("user_id", user.id)
+    .eq("role", "agent")
+    .eq("status", "active")
+    .maybeSingle();
+
+  if (memberError) {
+    throw new Error("验证客服组织身份失败：" + memberError.message);
+  }
+
+  if (!member) {
+    throw new Error("当前账号不是 ACE888 的有效客服账号，请检查组织成员权限。");
+  }
+
+  $("loginPanel").style.display = "none";
+  $("workspace").style.display = "block";
+  $("agentInfo").textContent = "客服：" + user.email;
+  $("logoutBtn").style.display = "inline-block";
+
+  await loadConversations();
+
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(async () => {
+    if (!currentUser) return;
+    await loadConversations();
+    if (currentConversationId) {
+      await loadMessages(currentConversationId);
+    }
+  }, 4000);
+}
+
+async function loadConversations() {
+  if (!currentUser) return;
+
+  const { data, error } = await supabaseClient
+    .from("conversations")
+    .select("id, user_id, agent_id, status, created_at, updated_at")
+    .eq("organization_id", ORGANIZATION_ID)
+    .eq("agent_id", currentUser.id)
+    .order("updated_at", { ascending: false });
+
+  if (error) {
+    $("conversationList").innerHTML =
+      '<div class="muted">读取会话失败：' + escapeHTML(error.message) + '</div>';
+    return;
+  }
+
+  conversations = data || [];
+  $("conversationCount").textContent = "(" + conversations.length + ")";
+
+  if (!conversations.length) {
+    $("conversationList").innerHTML =
+      '<div class="muted">目前还没有分配给你的会话</div>';
+    return;
+  }
+
+  $("conversationList").innerHTML = conversations.map(item => {
+    const shortId = item.user_id
+      ? item.user_id.slice(0, 8)
+      : "未知访客";
+
+    return `
+      <div class="conversation ${item.id === currentConversationId ? "active" : ""}"
+           data-id="${escapeHTML(item.id)}">
+        <div class="visitor-name">访客 ${escapeHTML(shortId)}</div>
+        <div class="visitor-id">ID：${escapeHTML(item.user_id)}</div>
+        <div class="conversation-time">
+          ${escapeHTML(item.status)} · ${escapeHTML(formatTime(item.updated_at || item.created_at))}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  document.querySelectorAll(".conversation").forEach(element => {
+    element.addEventListener("click", () => {
+      openConversation(element.dataset.id);
+    });
+  });
+}
+
+async function openConversation(conversationId) {
+  currentConversationId = conversationId;
+
+  const conversation = conversations.find(item => item.id === conversationId);
+  if (conversation) {
+    $("chatTitle").textContent =
+      "访客 " + conversation.user_id.slice(0, 8);
+  }
+
+  $("messageInput").disabled = false;
+  $("sendBtn").disabled = false;
+
+  await loadConversations();
+  await loadMessages(conversationId);
+  $("messageInput").focus();
+}
+
+async function loadMessages(conversationId) {
+  if (loadingMessages || !currentUser) return;
+  loadingMessages = true;
+
+  const messageBox = $("messages");
+  const wasNearBottom =
+    messageBox.scrollHeight - messageBox.scrollTop - messageBox.clientHeight < 100;
+
+  const { data, error } = await supabaseClient
+    .from("messages")
+    .select("id, conversation_id, sender_id, content, created_at")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: true });
+
+  loadingMessages = false;
+
+  if (conversationId !== currentConversationId) return;
+
+  if (error) {
+    messageBox.innerHTML =
+      '<div class="empty">读取聊天记录失败：' + escapeHTML(error.message) + '</div>';
+    return;
+  }
+
+  if (!data || !data.length) {
+    messageBox.innerHTML = '<div class="empty">暂无聊天记录，可以发送第一条消息。</div>';
+    return;
+  }
+
+  messageBox.innerHTML = data.map(message => {
+    const mine = message.sender_id === currentUser.id;
+    return `
+      <div class="msg-row ${mine ? "mine" : ""}">
+        <div>
+          <div class="bubble">${escapeHTML(message.content)}</div>
+          <div class="msg-time">${escapeHTML(formatTime(message.created_at))}</div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  if (wasNearBottom) {
+    messageBox.scrollTop = messageBox.scrollHeight;
+  }
+}
+
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  $("loginBtn").disabled = true;
+  showLoginMessage("正在登录...");
+
+  const email = $("email").value.trim();
+  const password = $("password").value;
+
+  try {
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email,
+      password
+    });
+
+    if (error) throw error;
+    if (!data.user) throw new Error("登录成功，但没有获取到用户信息。");
+
+    await enterWorkspace(data.user);
+  } catch (error) {
+    showLoginMessage(error.message || "登录失败，请重试。");
+    $("loginPanel").style.display = "block";
+    $("workspace").style.display = "none";
+    currentUser = null;
+  } finally {
+    $("loginBtn").disabled = false;
+  }
+});
+
+$("sendForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const content = $("messageInput").value.trim();
+  if (!content || !currentConversationId || !currentUser) return;
+
+  $("sendBtn").disabled = true;
+
+  const { error } = await supabaseClient
+    .from("messages")
+    .insert({
+      conversation_id: currentConversationId,
+      sender_id: currentUser.id,
+      content: content
+    });
+
+  $("sendBtn").disabled = false;
+
+  if (error) {
+    alert("发送失败：" + error.message);
+    return;
+  }
+
+  $("messageInput").value = "";
+  await loadMessages(currentConversationId);
+  await loadConversations();
+  $("messageInput").focus();
+});
+
+$("logoutBtn").addEventListener("click", async () => {
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = null;
+
+  await supabaseClient.auth.signOut();
+
+  currentUser = null;
+  currentConversationId = null;
+  conversations = [];
+
+  $("workspace").style.display = "none";
+  $("loginPanel").style.display = "block";
+  $("agentInfo").textContent = "未登录";
+  $("logoutBtn").style.display = "none";
+  $("messages").innerHTML = '<div class="empty">请选择左侧访客会话，开始沟通</div>';
+  $("conversationList").innerHTML = '<div class="muted">请登录</div>';
+  $("chatTitle").textContent = "请选择一个会话";
+  $("messageInput").disabled = true;
+  $("sendBtn").disabled = true;
+  showLoginMessage("");
+});
+
+async function restoreSession() {
+  const { data, error } = await supabaseClient.auth.getSession();
+
+  if (error) {
+    showLoginMessage("读取登录状态失败：" + error.message);
+    return;
+  }
+
+  if (data.session && data.session.user) {
+    try {
+      await enterWorkspace(data.session.user);
+    } catch (error) {
+      showLoginMessage(error.message || "进入工作台失败");
+      await supabaseClient.auth.signOut();
+    }
+  }
+}
+
+restoreSession();
+</script>
 </body>
 </html>
