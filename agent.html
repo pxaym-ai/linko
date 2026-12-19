@@ -286,7 +286,16 @@
     </aside>
 
     <main class="chat-panel">
-      <div class="chat-head" id="chatTitle">请选择一个会话</div>
+      <div class="chat-head">
+  <span id="chatTitle">请选择一个会话</span>
+  <button
+    class="delete-chat-btn"
+    id="deleteChatBtn"
+    type="button"
+    style="display:none">
+    删除聊天记录
+  </button>
+</div>
       <div id="messages">
         <div class="empty">请选择左侧访客会话，开始沟通</div>
       </div>
@@ -462,6 +471,7 @@ $("conversationCount").textContent = "(" + conversations.length + ")";
 
 async function openConversation(conversationId) {
   currentConversationId = conversationId;
+  $("deleteChatBtn").style.display = "inline-block";
 
   const conversation = conversations.find(item => item.id === conversationId);
   if (conversation) {
@@ -534,6 +544,41 @@ async function loadMessages(conversationId) {
     messageBox.scrollTop = messageBox.scrollHeight;
   }
 }
+  // 删除当前会话的全部聊天记录
+$("deleteChatBtn").addEventListener("click", async () => {
+  if (!currentConversationId || !currentUser) {
+    alert("请先选择一个访客会话");
+    return;
+  }
+
+  const confirmed = confirm(
+    "确定删除这个访客的全部聊天记录吗？\n\n删除后，访客和客服双方都将无法查看这些消息，且无法恢复。"
+  );
+
+  if (!confirmed) return;
+
+  $("deleteChatBtn").disabled = true;
+
+  try {
+    const { error } = await supabaseClient
+      .from("messages")
+      .delete()
+      .eq("conversation_id", currentConversationId);
+
+    if (error) throw error;
+
+    $("messages").innerHTML =
+      '<div class="empty">聊天记录已删除，可以继续发送新消息。</div>';
+
+    await loadConversations();
+
+    alert("聊天记录已删除");
+  } catch (error) {
+    alert("删除失败：" + error.message);
+  } finally {
+    $("deleteChatBtn").disabled = false;
+  }
+});
 
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
