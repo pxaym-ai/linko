@@ -162,9 +162,16 @@
       }
 
       supabaseClient = window.supabase.createClient(
-        SUPABASE_URL,
-        SUPABASE_KEY
-      );
+  SUPABASE_URL,
+  SUPABASE_KEY,
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false
+    }
+  }
+);
 
       result.innerText = "Supabase 初始化成功，等待登录……";
 
@@ -172,42 +179,51 @@
       result.innerText = "初始化失败：" + error.message;
     }
 
-    // 匿名登录
-    button.addEventListener("click", async function () {
-      if (!supabaseClient) {
-        result.innerText = "登录无法开始，请先检查初始化错误。";
-        return;
-      }
+    // 匿名登录：优先恢复旧身份
+button.addEventListener("click", async function () {
+  if (!supabaseClient) {
+    result.innerText = "登录无法开始，请先检查初始化错误。";
+    return;
+  }
 
-      button.disabled = true;
-      result.innerText = "正在连接 Supabase……";
+  button.disabled = true;
+  result.innerText = "正在检查访客身份……";
 
-      try {
-        const { data, error } =
-          await supabaseClient.auth.signInAnonymously();
+  try {
+    const { data: sessionData, error: sessionError } =
+      await supabaseClient.auth.getSession();
 
-        if (error) {
-          throw error;
-        }
+    if (sessionError) throw sessionError;
 
-        if (!data.user) {
-          throw new Error("登录成功，但没有获取到用户信息");
-        }
+    let user = sessionData.session?.user;
 
-        result.innerText =
-  "匿名登录成功！\n访客 UID：" + data.user.id;
+    if (!user) {
+      const { data, error } =
+        await supabaseClient.auth.signInAnonymously();
 
-document.getElementById("loginArea").style.display = "none";
-document.getElementById("inviteArea").style.display = "block";
+      if (error) throw error;
 
-      } catch (error) {
-        result.innerText =
-          "登录失败：\n" + (error.message || String(error));
+      user = data.user;
+    }
 
-      } finally {
-        button.disabled = false;
-      }
-    });
+    if (!user) {
+      throw new Error("没有获取到访客 UID");
+    }
+
+    result.innerText =
+      "访客登录成功！\n访客 UID：" + user.id;
+
+    document.getElementById("loginArea").style.display = "none";
+    document.getElementById("inviteArea").style.display = "block";
+
+  } catch (error) {
+    result.innerText =
+      "登录失败：\n" + (error.message || String(error));
+
+  } finally {
+    button.disabled = false;
+  }
+});
     // 邀请码验证
 document.getElementById("verifyButton").addEventListener("click", async function () {
   const code = document.getElementById("inviteCode").value.trim();
@@ -423,7 +439,6 @@ async function startConversation(agentId, agentNickname) {
       "历史消息加载失败：" + error.message;
   }
 }
-    async function guestLogin() {
   const result = document.getElementById("result");
   const loginArea = document.getElementById("loginArea");
   const inviteArea = document.getElementById("inviteArea");
