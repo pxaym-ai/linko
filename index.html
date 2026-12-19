@@ -315,6 +315,7 @@ async function startConversation(agentId, agentNickname) {
 
     agentArea.style.display = "none";
     chatArea.style.display = "block";
+    await loadMessages();
 
   } catch (error) {
     agentList.innerText =
