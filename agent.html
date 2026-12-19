@@ -1,0 +1,117 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LINKO 客服工作台</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 24px;
+      min-height: 100vh;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f5f3ee;
+      font-family: Arial, sans-serif;
+    }
+    .login-box {
+      width: 100%;
+      max-width: 380px;
+      padding: 30px;
+      box-sizing: border-box;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 8px 30px rgba(0,0,0,.06);
+    }
+    h2 { text-align: center; color: #292929; }
+    p { text-align: center; color: #777; }
+    input, button {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 14px;
+      margin-top: 14px;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+    input {
+      border: 1px solid #ddd;
+    }
+    button {
+      border: none;
+      background: #292929;
+      color: white;
+      cursor: pointer;
+    }
+    #result {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 14px;
+      color: #b42318;
+    }
+  </style>
+</head>
+<body>
+  <div class="login-box">
+    <h2>LINKO 客服工作台</h2>
+    <p>客服账号登录</p>
+
+    <input id="email" type="email"
+      placeholder="客服邮箱"
+      value="dzdzdz2001@outlook.com">
+
+    <input id="password" type="password"
+      placeholder="请输入密码">
+
+    <button id="loginButton">登录</button>
+    <p id="result"></p>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://mcyqzeytpdqbfungakqz.supabase.co";
+
+    // 这里保留你原来 index.html 中的 Publishable Key
+    const SUPABASE_KEY = "sb_publishable_LkL7cHEdDmSOYk-Ar48z1Q_OkTwaBvR";
+
+    const supabaseClient = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_KEY
+    );
+
+    document.getElementById("loginButton")
+      .addEventListener("click", async function () {
+        const email = document.getElementById("email").value.trim();
+        const password = document.getElementById("password").value;
+        const result = document.getElementById("result");
+        const button = this;
+
+        button.disabled = true;
+        result.style.color = "#777";
+        result.innerText = "正在登录……";
+
+        try {
+          const { data, error } =
+            await supabaseClient.auth.signInWithPassword({
+              email,
+              password
+            });
+
+          if (error) throw error;
+
+          result.style.color = "green";
+          result.innerText =
+            "登录成功！客服 UID：" + data.user.id;
+
+        } catch (error) {
+          result.style.color = "#b42318";
+          result.innerText = "登录失败：" + error.message;
+        } finally {
+          button.disabled = false;
+        }
+      });
+  </script>
+</body>
+</html>
