@@ -423,6 +423,46 @@ async function startConversation(agentId, agentNickname) {
       "历史消息加载失败：" + error.message;
   }
 }
+    async function guestLogin() {
+  const result = document.getElementById("result");
+  const loginArea = document.getElementById("loginArea");
+  const inviteArea = document.getElementById("inviteArea");
+
+  result.innerText = "正在检查访客身份……";
+
+  try {
+    // 先检查浏览器是否保存了之前的登录身份
+    const { data: sessionData, error: sessionError } =
+      await supabaseClient.auth.getSession();
+
+    if (sessionError) throw sessionError;
+
+    let user = sessionData.session?.user;
+
+    // 如果没有旧身份，才创建新的匿名用户
+    if (!user) {
+      const { data, error } =
+        await supabaseClient.auth.signInAnonymously();
+
+      if (error) throw error;
+
+      user = data.user;
+    }
+
+    if (!user) {
+      throw new Error("没有获取到访客 UID");
+    }
+
+    result.innerText =
+      "访客登录成功！\n访客 UID：" + user.id;
+
+    loginArea.style.display = "none";
+    inviteArea.style.display = "block";
+
+  } catch (error) {
+    result.innerText = "登录失败：" + error.message;
+  }
+}
   </script>
 
 </body>
