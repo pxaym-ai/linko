@@ -321,6 +321,56 @@ async function startConversation(agentId, agentNickname) {
       "创建会话失败：" + error.message;
   }
 }
+    async function sendMessage() {
+  const input = document.getElementById("messageInput");
+  const messageList = document.getElementById("messageList");
+  const sendButton = document.getElementById("sendButton");
+
+  const content = input.value.trim();
+
+  if (!content) return;
+
+  if (!currentConversationId) {
+    messageList.innerText = "当前没有有效的客服会话";
+    return;
+  }
+
+  sendButton.disabled = true;
+
+  try {
+    const { data: userData, error: userError } =
+      await supabaseClient.auth.getUser();
+
+    if (userError) throw userError;
+
+    const { error } = await supabaseClient
+      .from("messages")
+      .insert({
+        conversation_id: currentConversationId,
+        sender_id: userData.user.id,
+        content: content
+      });
+
+    if (error) throw error;
+
+    const message = document.createElement("div");
+    message.style.margin = "8px 0";
+    message.style.textAlign = "right";
+    message.innerText = "我：" + content;
+
+    messageList.appendChild(message);
+    messageList.scrollTop = messageList.scrollHeight;
+
+    input.value = "";
+
+  } catch (error) {
+    alert("发送失败：" + error.message);
+  } finally {
+    sendButton.disabled = false;
+  }
+}
+    document.getElementById("sendButton")
+  .addEventListener("click", sendMessage);
   </script>
 
 </body>
