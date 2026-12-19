@@ -113,6 +113,17 @@
     .conversation:hover { background: #f6f8fc; }
     .conversation.active { background: #edf4ff; }
     .visitor-name { font-weight: 600; font-size: 14px; }
+    .unread-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: #e5484d;
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
     .visitor-id {
       color: #8994a4;
       font-size: 11px;
@@ -372,7 +383,24 @@ async function loadConversations() {
   }
 
   conversations = data || [];
-  $("conversationCount").textContent = "(" + conversations.length + ")";
+
+// 查询所有访客未读消息
+const unreadCounts = {};
+
+const { data: unreadMessages, error: unreadError } = await supabaseClient
+  .from("messages")
+  .select("conversation_id")
+  .is("read_at", null)
+  .neq("sender_id", currentUser.id);
+
+if (!unreadError && unreadMessages) {
+  unreadMessages.forEach(message => {
+    unreadCounts[message.conversation_id] =
+      (unreadCounts[message.conversation_id] || 0) + 1;
+  });
+}
+
+$("conversationCount").textContent = "(" + conversations.length + ")";
 
   if (!conversations.length) {
     $("conversationList").innerHTML =
@@ -388,7 +416,10 @@ async function loadConversations() {
     return `
       <div class="conversation ${item.id === currentConversationId ? "active" : ""}"
            data-id="${escapeHTML(item.id)}">
-        <div class="visitor-name">访客 ${escapeHTML(shortId)}</div>
+        <div class="visitor-name">
+  访客 ${escapeHTML(shortId)}
+  ${unreadCounts[item.id] ? `<span class="unread-badge">${unreadCounts[item.id]}</span>` : ""}
+</div>
         <div class="visitor-id">ID：${escapeHTML(item.user_id)}</div>
         <div class="conversation-time">
           ${escapeHTML(item.status)} · ${escapeHTML(formatTime(item.updated_at || item.created_at))}
@@ -416,8 +447,20 @@ async function openConversation(conversationId) {
   $("messageInput").disabled = false;
   $("sendBtn").disabled = false;
 
-  await loadConversations();
-  await loadMessages(conversationId);
+  // 将当前会话中访客发来的未读消息标记为已读
+const { error: readError } = await supabaseClient
+  .from("messages")
+  .update({ read_at: new Date().toISOString() })
+  .eq("conversation_id", conversationId)
+  .neq("sender_id", currentUser.id)
+  .is("read_at", null);
+
+if (readError) {
+  console.error("标记已读失败：", readError.message);
+}
+
+await loadConversations();
+await loadMessages(conversationId);
   $("messageInput").focus();
 }
 
