@@ -371,6 +371,57 @@ async function startConversation(agentId, agentNickname) {
 }
     document.getElementById("sendButton")
   .addEventListener("click", sendMessage);
+    async function loadMessages() {
+  const messageList = document.getElementById("messageList");
+
+  if (!currentConversationId) return;
+
+  messageList.innerText = "正在加载历史消息……";
+
+  try {
+    const { data: userData, error: userError } =
+      await supabaseClient.auth.getUser();
+
+    if (userError) throw userError;
+
+    const { data, error } = await supabaseClient
+      .from("messages")
+      .select("id, sender_id, content, created_at")
+      .eq("conversation_id", currentConversationId)
+      .order("created_at", { ascending: true });
+
+    if (error) throw error;
+
+    messageList.innerHTML = "";
+
+    if (!data || data.length === 0) {
+      messageList.innerText = "暂无历史消息";
+      return;
+    }
+
+    data.forEach(function(msg) {
+      const item = document.createElement("div");
+
+      item.style.margin = "8px 0";
+
+      if (msg.sender_id === userData.user.id) {
+        item.style.textAlign = "right";
+        item.innerText = "我：" + msg.content;
+      } else {
+        item.style.textAlign = "left";
+        item.innerText = "客服：" + msg.content;
+      }
+
+      messageList.appendChild(item);
+    });
+
+    messageList.scrollTop = messageList.scrollHeight;
+
+  } catch (error) {
+    messageList.innerText =
+      "历史消息加载失败：" + error.message;
+  }
+}
   </script>
 
 </body>
