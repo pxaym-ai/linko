@@ -505,6 +505,7 @@ async function loadConversations() {
 async function openConversation(conversationId) {
   currentConversationId = conversationId;
   $("deleteChatBtn").style.display = "inline-block";
+  $("renameVisitorBtn").style.display = "inline-block";
 
   const conversation = conversations.find(item => item.id === conversationId);
   if (conversation) {
