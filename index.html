@@ -348,6 +348,58 @@ async function startConversation(agentId, agentNickname) {
 }
     document.getElementById("sendButton")
   .addEventListener("click", sendMessage);
+
+    async function sendMessage() {
+  const input = document.getElementById("messageInput");
+  const messageList = document.getElementById("messageList");
+  const sendButton = document.getElementById("sendButton");
+
+  const content = input.value.trim();
+
+  if (!content) {
+    alert("请输入消息内容");
+    return;
+  }
+
+  if (!currentConversationId) {
+    alert("当前没有有效的客服会话");
+    return;
+  }
+
+  sendButton.disabled = true;
+
+  try {
+    const { data: userData, error: userError } =
+      await supabaseClient.auth.getUser();
+
+    if (userError) throw userError;
+    if (!userData.user) throw new Error("访客登录状态已失效，请重新登录");
+
+    const { error } = await supabaseClient
+      .from("messages")
+      .insert({
+        conversation_id: currentConversationId,
+        sender_id: userData.user.id,
+        content: content
+      });
+
+    if (error) throw error;
+
+    input.value = "";
+
+    // 发送成功后立即刷新消息
+    await loadMessages();
+
+  } catch (error) {
+    alert("发送失败：" + error.message);
+  } finally {
+    sendButton.disabled = false;
+  }
+}
+
+// 绑定发送按钮
+document.getElementById("sendButton")
+  .addEventListener("click", sendMessage);
     
     async function loadMessages() {
   const messageList = document.getElementById("messageList");
