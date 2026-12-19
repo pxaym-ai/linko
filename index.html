@@ -88,17 +88,6 @@
 
 <div id="inviteArea" style="display:none;">
   <h3>请输入邀请码</h3>
-  <input
-    id="inviteCode"
-    type="text"
-    placeholder="请输入邀请码"
-    style="width:100%;padding:12px;"
-  >
-  <button id="verifyButton" type="button">
-    验证邀请码
-  </button>
-  <div id="inviteArea" style="display:none;">
-  <h3>请输入邀请码</h3>
 
   <input
     id="inviteCode"
@@ -117,13 +106,28 @@
 <div id="agentArea" style="display:none;">
   <h3>请选择客服</h3>
   <div id="agentList">正在加载客服……</div>
-  <div id="chatArea" style="display:none;">
+</div>
+
+<div id="chatArea" style="display:none;">
   <h3 id="chatTitle">正在与客服聊天</h3>
 
   <div id="messageList"
        style="height:350px;overflow-y:auto;border:1px solid #ddd;padding:12px;margin-bottom:12px;">
     暂无消息
   </div>
+
+  <div style="display:flex;gap:8px;">
+    <input
+      id="messageInput"
+      type="text"
+      placeholder="请输入消息……"
+      style="flex:1;padding:12px;"
+    >
+    <button id="sendButton" type="button">
+      发送
+    </button>
+  </div>
+</div>
 
   <div style="display:flex;gap:8px;">
     <input
@@ -439,45 +443,7 @@ async function startConversation(agentId, agentNickname) {
       "历史消息加载失败：" + error.message;
   }
 }
-  const result = document.getElementById("result");
-  const loginArea = document.getElementById("loginArea");
-  const inviteArea = document.getElementById("inviteArea");
-
-  result.innerText = "正在检查访客身份……";
-
-  try {
-    // 先检查浏览器是否保存了之前的登录身份
-    const { data: sessionData, error: sessionError } =
-      await supabaseClient.auth.getSession();
-
-    if (sessionError) throw sessionError;
-
-    let user = sessionData.session?.user;
-
-    // 如果没有旧身份，才创建新的匿名用户
-    if (!user) {
-      const { data, error } =
-        await supabaseClient.auth.signInAnonymously();
-
-      if (error) throw error;
-
-      user = data.user;
-    }
-
-    if (!user) {
-      throw new Error("没有获取到访客 UID");
-    }
-
-    result.innerText =
-      "访客登录成功！\n访客 UID：" + user.id;
-
-    loginArea.style.display = "none";
-    inviteArea.style.display = "block";
-
-  } catch (error) {
-    result.innerText = "登录失败：" + error.message;
-  }
-}
+  
   </script>
 
 </body>
