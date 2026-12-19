@@ -613,6 +613,75 @@ $("deleteChatBtn").addEventListener("click", async () => {
     $("deleteChatBtn").disabled = false;
   }
 });
+  
+
+// 修改并保存当前访客的备注名称
+$("renameVisitorBtn").addEventListener("click", async () => {
+  if (!currentConversationId || !currentUser) {
+    alert("请先选择一个访客");
+    return;
+  }
+
+  const conversation = conversations.find(
+    item => item.id === currentConversationId
+  );
+
+  if (!conversation || !conversation.user_id) {
+    alert("无法获取访客信息");
+    return;
+  }
+
+  const { data: existingLabel, error: readError } = await supabaseClient
+    .from("visitor_labels")
+    .select("display_name")
+    .eq("visitor_id", conversation.user_id)
+    .eq("agent_id", currentUser.id)
+    .maybeSingle();
+
+  if (readError) {
+    alert("读取备注失败：" + readError.message);
+    return;
+  }
+
+  const newName = prompt(
+    "请输入访客备注名称：",
+    existingLabel ? existingLabel.display_name : ""
+  );
+
+  if (newName === null) return;
+
+  const displayName = newName.trim();
+
+  if (!displayName) {
+    alert("名称不能为空");
+    return;
+  }
+
+  const { error } = await supabaseClient
+    .from("visitor_labels")
+    .upsert(
+      {
+        visitor_id: conversation.user_id,
+        agent_id: currentUser.id,
+        display_name: displayName,
+        updated_at: new Date().toISOString()
+      },
+      {
+        onConflict: "visitor_id,agent_id"
+      }
+    );
+
+  if (error) {
+    alert("保存失败：" + error.message);
+    return;
+  }
+
+  $("chatTitle").textContent = displayName;
+
+  await loadConversations();
+
+  alert("访客名称已保存");
+});
 
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
