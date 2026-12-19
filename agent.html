@@ -400,6 +400,17 @@ if (!unreadError && unreadMessages) {
   });
 }
 
+  // 未读会话置顶，其余会话保持原有更新时间排序
+conversations.sort((a, b) => {
+  const aUnread = unreadCounts[a.id] || 0;
+  const bUnread = unreadCounts[b.id] || 0;
+
+  if (aUnread > 0 && bUnread === 0) return -1;
+  if (aUnread === 0 && bUnread > 0) return 1;
+
+  return new Date(b.updated_at || b.created_at) -
+         new Date(a.updated_at || a.created_at);
+});
 $("conversationCount").textContent = "(" + conversations.length + ")";
 
   if (!conversations.length) {
