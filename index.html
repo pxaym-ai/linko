@@ -300,6 +300,8 @@ async function loadAgents() {
   }
 }
     let currentConversationId = null;
+let messageRefreshTimer = null;
+let isLoadingMessages = false;
 
 async function startConversation(agentId, agentNickname) {
   const agentArea = document.getElementById("agentArea");
@@ -326,69 +328,36 @@ async function startConversation(agentId, agentNickname) {
 
     agentArea.style.display = "none";
     chatArea.style.display = "block";
+
     await loadMessages();
+
+    // 防止重复启动定时刷新
+    if (messageRefreshTimer) {
+      clearInterval(messageRefreshTimer);
+    }
+
+    // 每3秒自动读取一次最新消息
+    messageRefreshTimer = setInterval(function() {
+      loadMessages();
+    }, 3000);
 
   } catch (error) {
     agentList.innerText =
       "创建会话失败：" + error.message;
   }
 }
-    async function sendMessage() {
-  const input = document.getElementById("messageInput");
-  const messageList = document.getElementById("messageList");
-  const sendButton = document.getElementById("sendButton");
-
-  const content = input.value.trim();
-
-  if (!content) return;
-
-  if (!currentConversationId) {
-    messageList.innerText = "当前没有有效的客服会话";
-    return;
-  }
-
-  sendButton.disabled = true;
-
-  try {
-    const { data: userData, error: userError } =
-      await supabaseClient.auth.getUser();
-
-    if (userError) throw userError;
-
-    const { error } = await supabaseClient
-      .from("messages")
-      .insert({
-        conversation_id: currentConversationId,
-        sender_id: userData.user.id,
-        content: content
-      });
-
-    if (error) throw error;
-
-    const message = document.createElement("div");
-    message.style.margin = "8px 0";
-    message.style.textAlign = "right";
-    message.innerText = "我：" + content;
-
-    messageList.appendChild(message);
-    messageList.scrollTop = messageList.scrollHeight;
-
-    input.value = "";
-
-  } catch (error) {
-    alert("发送失败：" + error.message);
-  } finally {
-    sendButton.disabled = false;
-  }
-}
-    document.getElementById("sendButton")
-  .addEventListener("click", sendMessage);
     async function loadMessages() {
   const messageList = document.getElementById("messageList");
 
-  if (!currentConversationId) return;
+  if (!currentConversationId || isLoadingMessages) return;
 
-  messageList.innerText = "正在加载历史消息……";
+  isLoadingMessages = true;
+
+  // 记录用户是否正在查看最新消息
+  const wasNearBottom =
+    messageList.scrollHeight -
+    messageList.scrollTop -
+    messageList.clientHeight < 80;
 
   try {
     const { data: userData, error: userError } =
@@ -404,6 +373,7 @@ async function startConversation(agentId, agentNickname) {
 
     if (error) throw error;
 
+    // 清空旧内容，重新显示数据库里的完整消息
     messageList.innerHTML = "";
 
     if (!data || data.length === 0) {
@@ -415,23 +385,33 @@ async function startConversation(agentId, agentNickname) {
       const item = document.createElement("div");
 
       item.style.margin = "8px 0";
+      item.style.padding = "8px 10px";
+      item.style.borderRadius = "8px";
+      item.style.whiteSpace = "pre-wrap";
+      item.style.overflowWrap = "anywhere";
 
       if (msg.sender_id === userData.user.id) {
         item.style.textAlign = "right";
+        item.style.background = "#e8f1ff";
         item.innerText = "我：" + msg.content;
       } else {
         item.style.textAlign = "left";
+        item.style.background = "#f1f3f5";
         item.innerText = "客服：" + msg.content;
       }
 
       messageList.appendChild(item);
     });
 
-    messageList.scrollTop = messageList.scrollHeight;
+    // 只有原本在底部附近时才自动滚动到底部
+    if (wasNearBottom) {
+      messageList.scrollTop = messageList.scrollHeight;
+    }
 
   } catch (error) {
-    messageList.innerText =
-      "历史消息加载失败：" + error.message;
+    console.error("消息刷新失败：", error);
+  } finally {
+    isLoadingMessages = false;
   }
 }
   
