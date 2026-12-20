@@ -214,6 +214,88 @@ input[type="text"]:focus {
 #imageButton:hover {
   background: #e1e8f0;
 }
+    
+
+/* LINKO 高级聊天输入区域 */
+.chat-composer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px;
+  margin-top: 10px;
+  background: #ffffff;
+  border: 1px solid #e9e5dc;
+  border-radius: 17px;
+  box-shadow: 0 4px 16px rgba(35, 45, 60, 0.05);
+}
+
+.chat-composer #messageInput {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px !important;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 14px;
+  outline: none;
+}
+
+.chat-composer #messageInput:focus {
+  border: none;
+  background: #faf9f6;
+}
+
+.chat-composer #imageButton {
+  flex-shrink: 0;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  margin: 0;
+  padding: 0;
+  border-radius: 12px;
+  background: #f2eee6;
+  color: #233b5b;
+  font-size: 25px;
+  font-weight: 400;
+}
+
+.chat-composer #imageButton:hover {
+  background: #e9e2d5;
+}
+
+.chat-composer #sendButton {
+  flex-shrink: 0;
+  width: 66px;
+  min-width: 66px;
+  height: 42px;
+  min-height: 42px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: #233b5b;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.chat-composer #sendButton:hover {
+  background: #192e49;
+}
+
+@media (max-width: 480px) {
+  .chat-composer {
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .chat-composer #messageInput {
+    font-size: 13px;
+  }
+}
 
 /* 手机端 */
 @media (max-width: 480px) {
