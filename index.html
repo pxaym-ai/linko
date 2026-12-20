@@ -410,6 +410,99 @@ async function startConversation(agentId, agentNickname) {
     sendButton.disabled = false;
   }
 }
+    
+// 点击图片按钮，选择图片
+document.getElementById("imageButton").addEventListener("click", () => {
+  document.getElementById("imageInput").click();
+});
+
+// 上传并发送图片
+document.getElementById("imageInput").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  if (!currentConversationId) {
+    alert("请先进入客服聊天窗口");
+    event.target.value = "";
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    alert("图片不能超过 5MB");
+    event.target.value = "";
+    return;
+  }
+
+  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+    alert("只支持 JPG、PNG、WebP 和 GIF 图片");
+    event.target.value = "";
+    return;
+  }
+
+  const imageButton = document.getElementById("imageButton");
+  imageButton.disabled = true;
+
+  let imagePath = null;
+
+  try {
+    const { data: userData, error: userError } =
+      await supabaseClient.auth.getUser();
+
+    if (userError) throw userError;
+    if (!userData.user) throw new Error("登录状态已失效");
+
+    const extension = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+      "image/gif": "gif"
+    }[file.type];
+
+    imagePath =
+      currentConversationId + "/" + crypto.randomUUID() + "." + extension;
+
+    // 上传图片到 Supabase Storage
+    const { error: uploadError } = await supabaseClient
+      .storage
+      .from("chat-images")
+      .upload(imagePath, file, {
+        contentType: file.type,
+        upsert: false
+      });
+
+    if (uploadError) throw uploadError;
+
+    // 将图片路径写入聊天消息
+    const { error: insertError } = await supabaseClient
+      .from("messages")
+      .insert({
+        conversation_id: currentConversationId,
+        sender_id: userData.user.id,
+        content: "IMAGE:" + imagePath
+      });
+
+    if (insertError) throw insertError;
+
+    await loadMessages();
+    alert("图片发送成功");
+
+  } catch (error) {
+    // 消息保存失败时，清理已经上传的图片
+    if (imagePath) {
+      await supabaseClient
+        .storage
+        .from("chat-images")
+        .remove([imagePath]);
+    }
+
+    alert("图片发送失败：" + error.message);
+
+  } finally {
+    imageButton.disabled = false;
+    event.target.value = "";
+  }
+});
+
 
 // 绑定发送按钮
 document.getElementById("sendButton")
