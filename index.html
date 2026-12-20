@@ -362,6 +362,63 @@ h1::after {
   border-radius: 3px;
 }
 
+    /* LINKO 客服列表卡片 */
+.agent-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 76px;
+  margin-top: 12px;
+  padding: 13px 16px;
+  background: #ffffff;
+  border: 1px solid #eee9df;
+  border-radius: 15px;
+  color: #233b5b;
+  text-align: left;
+  box-shadow: 0 3px 12px rgba(35, 45, 60, 0.04);
+}
+
+.agent-card-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.agent-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  border-radius: 13px;
+  background: #f1ede5;
+  color: #233b5b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.agent-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.agent-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.agent-status {
+  color: #929087;
+  font-size: 11px;
+}
+
+.agent-arrow {
+  color: #b7a98f;
+  font-size: 26px;
+}
 /* 手机端 */
 @media (max-width: 480px) {
   body {
@@ -615,16 +672,27 @@ async function loadAgents() {
     agentList.innerHTML = "";
 
     data.forEach(function(agent) {
-  const button = document.createElement("button");
+  const card = document.createElement("button");
 
-  button.type = "button";
-  button.innerText = "联系 " + agent.nickname;
-  button.style.width = "100%";
-  button.style.padding = "14px";
-  button.style.marginTop = "10px";
+  card.type = "button";
+  card.className = "agent-card";
 
-  button.addEventListener("click", function() {
-  startConversation(agent.agent_id, agent.nickname);
+  card.innerHTML = `
+    <span class="agent-card-left">
+      <span class="agent-avatar">客服</span>
+      <span class="agent-info">
+        <span class="agent-name">${agent.nickname}</span>
+        <span class="agent-status">在线 · 为您提供服务</span>
+      </span>
+    </span>
+    <span class="agent-arrow">›</span>
+  `;
+
+  card.addEventListener("click", function() {
+    startConversation(agent.agent_id, agent.nickname);
+  });
+
+  agentList.appendChild(card);
 });
 
   agentList.appendChild(button);
