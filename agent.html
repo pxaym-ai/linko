@@ -566,7 +566,19 @@ async function loadMessages(conversationId) {
     if (conversationId !== currentConversationId) return;
 
     if (error) throw error;
+    
+    const messagesKey =
+  conversationId + ":" +
+  (data || []).map(message =>
+    message.id + ":" + message.content + ":" + message.created_at
+  ).join("|");
 
+if (messagesKey === lastRenderedMessagesKey) {
+  return;
+}
+
+lastRenderedMessagesKey = messagesKey;
+    
     if (!data || !data.length) {
       messageBox.innerHTML = '<div class="empty">暂无聊天记录，可以发送第一条消息。</div>';
       return;
