@@ -783,6 +783,7 @@ async function startConversation(agentId, agentNickname) {
     if (error) throw error;
 
     currentConversationId = data;
+    subscribeToMessages();
 
     document.getElementById("chatTitle").innerText =
       "正在与 " + agentNickname + " 聊天";
