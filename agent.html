@@ -307,11 +307,23 @@
       <div id="messages">
         <div class="empty">请选择左侧访客会话，开始沟通</div>
       </div>
-      <form class="composer" id="sendForm">
-        <input id="messageInput" type="text" placeholder="选择会话后输入消息..."
-               autocomplete="off" disabled>
-        <button class="send-btn" id="sendBtn" type="submit" disabled>发送</button>
-      </form>
+      
+<form class="composer" id="sendForm">
+  <input id="messageInput" type="text" placeholder="选择会话后输入消息..."
+         autocomplete="off" disabled>
+
+  <button class="send-btn" id="sendBtn" type="submit" disabled>发送</button>
+
+  <button class="send-btn" id="imageButton" type="button" disabled>图片</button>
+
+  <input
+    id="imageInput"
+    type="file"
+    accept="image/jpeg,image/png,image/webp,image/gif"
+    style="display:none;"
+  >
+</form>
+
     </main>
   </div>
 </section>
