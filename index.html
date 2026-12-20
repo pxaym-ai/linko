@@ -695,26 +695,17 @@ document.getElementById("verifyButton").addEventListener("click", async function
       { p_code: code }
     );
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     if (data === true) {
-  inviteResult.innerText = "邀请码验证成功！";
+      inviteResult.innerText = "邀请码验证成功！";
 
-  // 隐藏邀请码页面
-  document.getElementById("invitePage").style.display = "none";
+      document.getElementById("invitePage").style.display = "none";
+      document.getElementById("chatPage").style.display = "block";
 
-  // 显示客服与聊天页面
-  document.getElementById("chatPage").style.display = "block";
+      await loadAgents();
 
-  // 加载客服列表
-  await loadAgents();
-}
-
-  document.getElementById("inviteArea").style.display = "none";
-  document.getElementById("agentArea").style.display = "block";
-} else {
+    } else {
       inviteResult.innerText = "邀请码错误，请重新输入。";
     }
 
