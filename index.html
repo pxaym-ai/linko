@@ -903,11 +903,11 @@ let lastRenderedMessagesKey = "";
 
   isLoadingMessages = true;
 
-  // 记录用户是否正在查看最新消息
-  const wasNearBottom =
-    messageList.scrollHeight -
-    messageList.scrollTop -
-    messageList.clientHeight < 80;
+  // 记录刷新前的滚动位置
+const oldScrollTop = messageList.scrollTop;
+const oldScrollHeight = messageList.scrollHeight;
+const wasNearBottom =
+  oldScrollHeight - oldScrollTop - messageList.clientHeight < 80;
 
   try {
     const { data: userData, error: userError } =
@@ -1031,10 +1031,13 @@ for (const msg of data) {
 
 
 
-    // 只有原本在底部附近时才自动滚动到底部
-    if (wasNearBottom) {
-      messageList.scrollTop = messageList.scrollHeight;
-    }
+    // 保持原来的阅读位置；如果原本在底部，则跟随最新消息
+if (wasNearBottom) {
+  messageList.scrollTop = messageList.scrollHeight;
+} else {
+  messageList.scrollTop =
+    oldScrollTop + (messageList.scrollHeight - oldScrollHeight);
+}
 
   } catch (error) {
     console.error("消息刷新失败：", error);
