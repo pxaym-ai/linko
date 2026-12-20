@@ -543,27 +543,63 @@ document.getElementById("sendButton")
       return;
     }
 
-    data.forEach(function(msg) {
-      const item = document.createElement("div");
+    
+for (const msg of data) {
+  const item = document.createElement("div");
 
-      item.style.margin = "8px 0";
-      item.style.padding = "8px 10px";
-      item.style.borderRadius = "8px";
-      item.style.whiteSpace = "pre-wrap";
-      item.style.overflowWrap = "anywhere";
+  item.style.margin = "8px 0";
+  item.style.padding = "8px 10px";
+  item.style.borderRadius = "8px";
+  item.style.overflowWrap = "anywhere";
 
-      if (msg.sender_id === userData.user.id) {
-        item.style.textAlign = "right";
-        item.style.background = "#e8f1ff";
-        item.innerText = "我：" + msg.content;
-      } else {
-        item.style.textAlign = "left";
-        item.style.background = "#f1f3f5";
-        item.innerText = "客服：" + msg.content;
-      }
+  const mine = msg.sender_id === userData.user.id;
 
-      messageList.appendChild(item);
-    });
+  item.style.textAlign = mine ? "right" : "left";
+  item.style.background = mine ? "#e8f1ff" : "#f1f3f5";
+
+  if (msg.content.startsWith("IMAGE:")) {
+    const imagePath = msg.content.slice(6);
+
+    const { data: imageData, error: imageError } =
+      await supabaseClient.storage
+        .from("chat-images")
+        .createSignedUrl(imagePath, 3600);
+
+    const label = document.createElement("div");
+    label.textContent = mine ? "我：" : "客服：";
+    item.appendChild(label);
+
+    if (imageError || !imageData?.signedUrl) {
+      const errorText = document.createElement("div");
+      errorText.textContent = "图片暂时无法显示";
+      item.appendChild(errorText);
+    } else {
+      const link = document.createElement("a");
+      link.href = imageData.signedUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+
+      const img = document.createElement("img");
+      img.src = imageData.signedUrl;
+      img.alt = "聊天图片";
+      img.style.maxWidth = "220px";
+      img.style.maxHeight = "300px";
+      img.style.objectFit = "contain";
+      img.style.borderRadius = "8px";
+      img.style.display = "block";
+      img.style.marginTop = "6px";
+
+      link.appendChild(img);
+      item.appendChild(link);
+    }
+  } else {
+    item.style.whiteSpace = "pre-wrap";
+    item.textContent = (mine ? "我：" : "客服：") + msg.content;
+  }
+
+  messageList.appendChild(item);
+}
+
 
     // 只有原本在底部附近时才自动滚动到底部
     if (wasNearBottom) {
