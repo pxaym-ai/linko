@@ -724,6 +724,7 @@ $("loginForm").addEventListener("submit", async event => {
   }
 });
 
+
 $("sendForm").addEventListener("submit", async event => {
   event.preventDefault();
 
@@ -732,26 +733,112 @@ $("sendForm").addEventListener("submit", async event => {
 
   $("sendBtn").disabled = true;
 
-  const { error } = await supabaseClient
-    .from("messages")
-    .insert({
-      conversation_id: currentConversationId,
-      sender_id: currentUser.id,
-      content: content
-    });
+  try {
+    const { error } = await supabaseClient
+      .from("messages")
+      .insert({
+        conversation_id: currentConversationId,
+        sender_id: currentUser.id,
+        content: content
+      });
 
-  $("sendBtn").disabled = false;
+    if (error) throw error;
 
-  if (error) {
+    $("messageInput").value = "";
+    await loadMessages(currentConversationId);
+    await loadConversations();
+    $("messageInput").focus();
+
+  } catch (error) {
     alert("发送失败：" + error.message);
+  } finally {
+    $("sendBtn").disabled = false;
+  }
+});
+
+// 点击图片按钮，选择图片
+$("imageButton").addEventListener("click", () => {
+  $("imageInput").click();
+});
+
+// 上传并发送图片
+$("imageInput").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  if (!currentConversationId || !currentUser) {
+    alert("请先选择一个有效的会话");
+    event.target.value = "";
     return;
   }
 
-  $("messageInput").value = "";
-  await loadMessages(currentConversationId);
-  await loadConversations();
-  $("messageInput").focus();
+  if (file.size > 5 * 1024 * 1024) {
+    alert("图片不能超过 5MB");
+    event.target.value = "";
+    return;
+  }
+
+  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+    alert("只支持 JPG、PNG、WebP 和 GIF 图片");
+    event.target.value = "";
+    return;
+  }
+
+  $("imageButton").disabled = true;
+
+  let imagePath = null;
+
+  try {
+    const extension = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+      "image/gif": "gif"
+    }[file.type];
+
+    imagePath =
+      currentConversationId + "/" + crypto.randomUUID() + "." + extension;
+
+    const { error: uploadError } = await supabaseClient
+      .storage
+      .from("chat-images")
+      .upload(imagePath, file, {
+        contentType: file.type,
+        upsert: false
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { error: insertError } = await supabaseClient
+      .from("messages")
+      .insert({
+        conversation_id: currentConversationId,
+        sender_id: currentUser.id,
+        content: "IMAGE:" + imagePath
+      });
+
+    if (insertError) throw insertError;
+
+    await loadMessages(currentConversationId);
+    await loadConversations();
+    alert("图片发送成功");
+
+  } catch (error) {
+    if (imagePath) {
+      await supabaseClient
+        .storage
+        .from("chat-images")
+        .remove([imagePath]);
+    }
+
+    alert("图片发送失败：" + error.message);
+
+  } finally {
+    $("imageButton").disabled = false;
+    event.target.value = "";
+  }
 });
+
 
 $("logoutBtn").addEventListener("click", async () => {
   if (refreshTimer) clearInterval(refreshTimer);
