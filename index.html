@@ -286,16 +286,7 @@ input[type="text"]:focus {
   background: #192e49;
 }
 
-@media (max-width: 480px) {
-  .chat-composer {
-    gap: 6px;
-    padding: 6px;
-  }
 
-  .chat-composer #messageInput {
-    font-size: 13px;
-  }
-}
 
     
 /* LINKO 登录与验证页面 */
@@ -419,27 +410,73 @@ h1::after {
   color: #b7a98f;
   font-size: 26px;
 }
-/* 手机端 */
+
+/* 手机端适配 */
 @media (max-width: 480px) {
+
+  * {
+    box-sizing: border-box;
+  }
+
   body {
-    padding: 12px;
+    padding: 8px;
+    overflow-x: hidden;
   }
 
   .container {
-    margin: 12px auto;
-    padding: 24px 16px;
+    width: 100%;
+    max-width: 460px;
+    min-width: 0;
+    margin: 8px auto;
+    padding: 20px 14px;
     border-radius: 18px;
   }
 
+  h1 {
+    font-size: 28px;
+  }
+
   #messageList {
+    width: 100%;
     height: 55vh !important;
     min-height: 280px;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
 
   #messageList > div {
     max-width: 90%;
+    min-width: 0;
   }
+
+  #messageList img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .chat-composer {
+    display: flex;
+    gap: 6px;
+    padding: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .chat-composer #messageInput {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .chat-composer button {
+    min-height: 44px;
+    padding: 10px 12px;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+
 }
+
     </style>
 
 
