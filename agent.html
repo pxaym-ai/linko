@@ -546,6 +546,7 @@ await loadMessages(conversationId);
   $("messageInput").focus();
 }
 
+
 async function loadMessages(conversationId) {
   if (loadingMessages || !currentUser) return;
   loadingMessages = true;
@@ -554,43 +555,84 @@ async function loadMessages(conversationId) {
   const wasNearBottom =
     messageBox.scrollHeight - messageBox.scrollTop - messageBox.clientHeight < 100;
 
-  const { data, error } = await supabaseClient
-    .from("messages")
-    .select("id, conversation_id, sender_id, content, created_at")
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true });
+  try {
+    const { data, error } = await supabaseClient
+      .from("messages")
+      .select("id, conversation_id, sender_id, content, created_at")
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: true });
 
-  loadingMessages = false;
+    if (conversationId !== currentConversationId) return;
 
-  if (conversationId !== currentConversationId) return;
+    if (error) throw error;
 
-  if (error) {
+    if (!data || !data.length) {
+      messageBox.innerHTML = '<div class="empty">暂无聊天记录，可以发送第一条消息。</div>';
+      return;
+    }
+
+    const rows = [];
+
+    for (const message of data) {
+      const mine = message.sender_id === currentUser.id;
+
+      let contentHTML = "";
+
+      if (message.content.startsWith("IMAGE:")) {
+        const imagePath = message.content.slice(6);
+
+        const { data: imageData, error: imageError } =
+          await supabaseClient.storage
+            .from("chat-images")
+            .createSignedUrl(imagePath, 3600);
+
+        if (imageError || !imageData?.signedUrl) {
+          contentHTML = '<div class="bubble">图片暂时无法显示</div>';
+        } else {
+          const safeUrl = escapeHTML(imageData.signedUrl);
+
+          contentHTML = `
+            <div class="bubble">
+              <a href="${safeUrl}" target="_blank" rel="noopener noreferrer">
+                <img
+                  src="${safeUrl}"
+                  alt="聊天图片"
+                  style="max-width:220px;max-height:300px;object-fit:contain;border-radius:8px;display:block;"
+                >
+              </a>
+            </div>
+          `;
+        }
+      } else {
+        contentHTML = `<div class="bubble">${escapeHTML(message.content)}</div>`;
+      }
+
+      rows.push(`
+        <div class="msg-row ${mine ? "mine" : ""}">
+          <div>
+            ${contentHTML}
+            <div class="msg-time">${escapeHTML(formatTime(message.created_at))}</div>
+          </div>
+        </div>
+      `);
+    }
+
+    if (conversationId !== currentConversationId) return;
+
+    messageBox.innerHTML = rows.join("");
+
+    if (wasNearBottom) {
+      messageBox.scrollTop = messageBox.scrollHeight;
+    }
+
+  } catch (error) {
     messageBox.innerHTML =
       '<div class="empty">读取聊天记录失败：' + escapeHTML(error.message) + '</div>';
-    return;
-  }
-
-  if (!data || !data.length) {
-    messageBox.innerHTML = '<div class="empty">暂无聊天记录，可以发送第一条消息。</div>';
-    return;
-  }
-
-  messageBox.innerHTML = data.map(message => {
-    const mine = message.sender_id === currentUser.id;
-    return `
-      <div class="msg-row ${mine ? "mine" : ""}">
-        <div>
-          <div class="bubble">${escapeHTML(message.content)}</div>
-          <div class="msg-time">${escapeHTML(formatTime(message.created_at))}</div>
-        </div>
-      </div>
-    `;
-  }).join("");
-
-  if (wasNearBottom) {
-    messageBox.scrollTop = messageBox.scrollHeight;
+  } finally {
+    loadingMessages = false;
   }
 }
+
   // 删除当前会话的全部聊天记录
 $("deleteChatBtn").addEventListener("click", async () => {
   if (!currentConversationId || !currentUser) {
