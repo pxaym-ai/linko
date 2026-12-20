@@ -1090,9 +1090,15 @@ for (const msg of data) {
 
 
 
-    // 保持原来的阅读位置；如果原本在底部，则跟随最新消息
-if (wasNearBottom) {
-  messageList.scrollTop = messageList.scrollHeight;
+    // 最新消息如果是自己发送的，自动滚动到底部
+const latestMessage = data[data.length - 1];
+const latestMessageIsMine =
+  latestMessage.sender_id === userData.user.id;
+
+if (wasNearBottom || latestMessageIsMine) {
+  requestAnimationFrame(() => {
+    messageList.scrollTop = messageList.scrollHeight;
+  });
 } else {
   messageList.scrollTop =
     oldScrollTop + (messageList.scrollHeight - oldScrollHeight);
