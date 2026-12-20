@@ -637,7 +637,11 @@ document.getElementById("verifyButton").addEventListener("click", async function
 
     if (data === true) {
   inviteResult.innerText = "邀请码验证成功！";
+
   await loadAgents();
+
+  document.getElementById("inviteArea").style.display = "none";
+  document.getElementById("agentArea").style.display = "block";
 } else {
       inviteResult.innerText = "邀请码错误，请重新输入。";
     }
