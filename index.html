@@ -507,6 +507,7 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
 // 绑定发送按钮
 document.getElementById("sendButton")
   .addEventListener("click", sendMessage);
+let lastRenderedMessagesKey = "";
     
     async function loadMessages() {
   const messageList = document.getElementById("messageList");
@@ -535,8 +536,21 @@ document.getElementById("sendButton")
 
     if (error) throw error;
 
-    // 清空旧内容，重新显示数据库里的完整消息
-    messageList.innerHTML = "";
+// 判断消息是否发生变化，没变化就不重新渲染
+const messagesKey =
+  currentConversationId + ":" +
+  (data || []).map(msg =>
+    msg.id + ":" + msg.content + ":" + msg.created_at
+  ).join("|");
+
+if (messagesKey === lastRenderedMessagesKey) {
+  return;
+}
+
+lastRenderedMessagesKey = messagesKey;
+
+// 只有消息发生变化时才重新渲染
+messageList.innerHTML = "";
 
     if (!data || data.length === 0) {
       messageList.innerText = "暂无历史消息";
