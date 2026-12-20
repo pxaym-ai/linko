@@ -449,18 +449,84 @@ h1::after {
 <body>
 
   <div class="container">
+
+  <!-- 第一页：匿名登录 -->
+  <div id="loginPage">
     <h1>LINKO</h1>
 
-    <p>欢迎来到 LINKO 客服中心<br>无需注册，点击下方按钮测试匿名登录</p>
+    <p>欢迎来到 LINKO 客服中心<br>无需注册，即可开始咨询</p>
 
     <button id="loginButton" type="button">
-      匿名登录测试
+      匿名登录
     </button>
 
-    <div id="result">网页已加载，等待登录……</div>
+    <div id="result">等待登录……</div>
+  </div>
 
-<div id="loginArea">
-  <p>请先完成匿名登录</p>
+  <!-- 第二页：邀请码验证 -->
+  <div id="invitePage" style="display:none;">
+    <h1>LINKO</h1>
+    <h3>身份验证</h3>
+    <p>请输入您的专属邀请码</p>
+
+    <div id="inviteArea">
+      <input
+        id="inviteCode"
+        type="text"
+        placeholder="请输入邀请码"
+      >
+
+      <button id="verifyButton" type="button">
+        验证邀请码
+      </button>
+
+      <div id="inviteResult"></div>
+    </div>
+  </div>
+
+  <!-- 第三页：客服与聊天 -->
+  <div id="chatPage" style="display:none;">
+    <h1>LINKO</h1>
+
+    <div id="agentArea" style="display:none;">
+      <h3>请选择客服</h3>
+      <div id="agentList">正在加载客服……</div>
+    </div>
+
+    <div id="chatArea" style="display:none;">
+      <h3 id="chatTitle">正在与客服聊天</h3>
+
+      <div id="messageList"
+           style="height:350px;overflow-y:auto;border:1px solid #ddd;padding:12px;margin-bottom:12px;">
+        暂无消息
+      </div>
+
+      <div class="chat-composer">
+        <input
+          id="messageInput"
+          type="text"
+          placeholder="请输入消息……"
+          autocomplete="off"
+        >
+
+        <button id="imageButton" type="button" title="发送图片">
+          <span>＋</span>
+        </button>
+
+        <button id="sendButton" type="button">
+          发送
+        </button>
+
+        <input
+          id="imageInput"
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          style="display:none;"
+        >
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <div id="inviteArea" style="display:none;">
