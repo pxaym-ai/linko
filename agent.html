@@ -518,6 +518,8 @@ async function loadConversations() {
 
 async function openConversation(conversationId) {
   currentConversationId = conversationId;
+  subscribeToAgentMessages(conversationId);
+  
   $("deleteChatBtn").style.display = "inline-block";
   $("renameVisitorBtn").style.display = "inline-block";
 
@@ -549,6 +551,32 @@ await loadMessages(conversationId);
 }
 
 
+  function subscribeToAgentMessages(conversationId) {
+  if (!conversationId) return;
+
+  // 移除旧的实时监听
+  if (messageRealtimeChannel) {
+    supabaseClient.removeChannel(messageRealtimeChannel);
+    messageRealtimeChannel = null;
+  }
+
+  // 监听当前会话的新消息
+  messageRealtimeChannel = supabaseClient
+    .channel("agent-messages-" + conversationId)
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "messages",
+        filter: "conversation_id=eq." + conversationId
+      },
+      async () => {
+        await loadMessages(conversationId);
+      }
+    )
+    .subscribe();
+}
 async function loadMessages(conversationId) {
   if (loadingMessages || !currentUser) return;
   loadingMessages = true;
