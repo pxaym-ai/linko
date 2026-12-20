@@ -955,6 +955,32 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
 document.getElementById("sendButton")
   .addEventListener("click", sendMessage);
 let lastRenderedMessagesKey = "";
+    function subscribeToMessages() {
+  if (!currentConversationId) return;
+
+  // 移除之前的监听
+  if (messageRealtimeChannel) {
+    supabaseClient.removeChannel(messageRealtimeChannel);
+    messageRealtimeChannel = null;
+  }
+
+  // 建立新的实时监听
+  messageRealtimeChannel = supabaseClient
+    .channel("visitor-messages-" + currentConversationId)
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "messages",
+        filter: "conversation_id=eq." + currentConversationId
+      },
+      async () => {
+        await loadMessages();
+      }
+    )
+    .subscribe();
+}
     
     async function loadMessages() {
   const messageList = document.getElementById("messageList");
