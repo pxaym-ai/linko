@@ -343,6 +343,7 @@ let currentConversationId = null;
 let conversations = [];
 let refreshTimer = null;
 let loadingMessages = false;
+  let messageRealtimeChannel = null;
   let lastRenderedMessagesKey = "";
 
 const $ = id => document.getElementById(id);
