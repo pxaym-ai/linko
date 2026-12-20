@@ -663,12 +663,13 @@ button.addEventListener("click", async function () {
       throw new Error("没有获取到访客 UID");
     }
 
-    result.innerText =
-      "访客登录成功！\n访客 UID：" + user.id;
+    result.innerText = "登录成功，正在进入邀请码页面……";
 
-    document.getElementById("loginArea").style.display = "none";
-    document.getElementById("inviteArea").style.display = "block";
+// 隐藏登录页面
+document.getElementById("loginPage").style.display = "none";
 
+// 显示邀请码页面
+document.getElementById("invitePage").style.display = "block";
   } catch (error) {
     result.innerText =
       "登录失败：\n" + (error.message || String(error));
@@ -704,7 +705,15 @@ document.getElementById("verifyButton").addEventListener("click", async function
     if (data === true) {
   inviteResult.innerText = "邀请码验证成功！";
 
+  // 隐藏邀请码页面
+  document.getElementById("invitePage").style.display = "none";
+
+  // 显示客服与聊天页面
+  document.getElementById("chatPage").style.display = "block";
+
+  // 加载客服列表
   await loadAgents();
+}
 
   document.getElementById("inviteArea").style.display = "none";
   document.getElementById("agentArea").style.display = "block";
