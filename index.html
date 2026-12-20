@@ -956,6 +956,8 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
 document.getElementById("sendButton")
   .addEventListener("click", sendMessage);
 let lastRenderedMessagesKey = "";
+    let lastRenderedConversationId = null;
+let renderedMessageIds = new Set();
     function subscribeToMessages() {
   if (!currentConversationId) return;
 
@@ -1023,8 +1025,13 @@ if (messagesKey === lastRenderedMessagesKey) {
 
 lastRenderedMessagesKey = messagesKey;
 
-// 只有消息发生变化时才重新渲染
-messageList.innerHTML = "";
+// 切换会话时才清空消息列表
+if (lastRenderedConversationId !== currentConversationId) {
+  messageList.innerHTML = "";
+  renderedMessageIds.clear();
+  lastRenderedConversationId = currentConversationId;
+  lastRenderedMessagesKey = "";
+}
 
     if (!data || data.length === 0) {
       messageList.innerText = "暂无历史消息";
@@ -1034,6 +1041,11 @@ messageList.innerHTML = "";
     
 
 for (const msg of data) {
+  // 已经显示过的消息不再重复渲染
+  if (renderedMessageIds.has(msg.id)) {
+    continue;
+  }
+
   const item = document.createElement("div");
 
   const mine = msg.sender_id === userData.user.id;
@@ -1114,6 +1126,7 @@ img.style.objectFit = "contain";
   contentBox.appendChild(bubble);
   item.appendChild(contentBox);
   messageList.appendChild(item);
+  renderedMessageIds.add(msg.id);
 }
 
 
