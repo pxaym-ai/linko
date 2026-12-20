@@ -478,7 +478,12 @@ h1::after {
     touch-action: manipulation;
   }
   
-
+/* 防止 iPhone Safari 点击输入框自动放大 */
+input,
+textarea,
+select {
+  font-size: 16px !important;
+}
 }
 
     </style>
