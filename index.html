@@ -293,20 +293,21 @@ input[type="text"]:focus {
 </div>
 
   
-<div style="display:flex;gap:8px;flex-wrap:wrap;">
+
+<div class="chat-composer">
   <input
     id="messageInput"
     type="text"
     placeholder="请输入消息……"
-    style="flex:1;min-width:120px;padding:12px;"
+    autocomplete="off"
   >
+
+  <button id="imageButton" type="button" title="发送图片">
+    <span>＋</span>
+  </button>
 
   <button id="sendButton" type="button">
     发送
-  </button>
-
-  <button id="imageButton" type="button">
-    图片
   </button>
 
   <input
