@@ -1136,13 +1136,14 @@ const latestMessage = data[data.length - 1];
 const latestMessageIsMine =
   latestMessage.sender_id === userData.user.id;
 
+// 新消息到达后，自己发送的消息始终定位到底部
 if (wasNearBottom || latestMessageIsMine) {
   requestAnimationFrame(() => {
-    messageList.scrollTop = messageList.scrollHeight;
+    messageList.scrollTo({
+      top: messageList.scrollHeight,
+      behavior: "auto"
+    });
   });
-} else {
-  messageList.scrollTop =
-    oldScrollTop + (messageList.scrollHeight - oldScrollHeight);
 }
 
   } catch (error) {
