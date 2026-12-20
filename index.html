@@ -119,19 +119,33 @@
   
 </div>
 
-  <div style="display:flex;gap:8px;">
-    <input
-      id="messageInput"
-      type="text"
-      placeholder="请输入消息……"
-      style="flex:1;padding:12px;"
-    >
-    <button id="sendButton" type="button">
-      发送
-    </button>
-  </div>
+  
+<div style="display:flex;gap:8px;flex-wrap:wrap;">
+  <input
+    id="messageInput"
+    type="text"
+    placeholder="请输入消息……"
+    style="flex:1;min-width:120px;padding:12px;"
+  >
+
+  <button id="sendButton" type="button">
+    发送
+  </button>
+
+  <button id="imageButton" type="button">
+    图片
+  </button>
+
+  <input
+    id="imageInput"
+    type="file"
+    accept="image/jpeg,image/png,image/webp,image/gif"
+    style="display:none;"
+  >
 </div>
 </div>
+</div>
+
 
   <script>
     const SUPABASE_URL =
