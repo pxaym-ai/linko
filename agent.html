@@ -527,6 +527,7 @@ async function openConversation(conversationId) {
 
   $("messageInput").disabled = false;
   $("sendBtn").disabled = false;
+  $("imageButton").disabled = false;
 
   // 将当前会话中访客发来的未读消息标记为已读
 const { error: readError } = await supabaseClient
