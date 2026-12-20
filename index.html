@@ -6,65 +6,236 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LINKO 客服中心</title>
 
-  <style>
-    * {
-      box-sizing: border-box;
-    }
+  
+* {
+  box-sizing: border-box;
+}
 
-    body {
-      margin: 0;
-      padding: 30px 18px;
-      background: #f5f6f8;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-      color: #222;
-    }
+:root {
+  --primary: #233b5b;
+  --primary-dark: #192e49;
+  --background: #f5f3ef;
+  --surface: #ffffff;
+  --text: #202a36;
+  --muted: #89919b;
+  --border: #e9e9e6;
+}
 
-    .container {
-      max-width: 420px;
-      margin: 60px auto;
-      padding: 28px 22px;
-      background: white;
-      border-radius: 16px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.06);
-    }
+body {
+  margin: 0;
+  padding: 24px 16px;
+  min-height: 100vh;
+  background: var(--background);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--text);
+}
 
-    h1 {
-      text-align: center;
-      margin-top: 0;
-    }
+.container {
+  width: 100%;
+  max-width: 460px;
+  margin: 30px auto;
+  padding: 30px 22px;
+  background: var(--surface);
+  border: 1px solid rgba(30, 45, 60, 0.04);
+  border-radius: 22px;
+  box-shadow: 0 12px 40px rgba(35, 45, 60, 0.06);
+}
 
-    p {
-      text-align: center;
-      color: #666;
-      line-height: 1.7;
-    }
+h1 {
+  margin: 0 0 12px;
+  text-align: center;
+  color: var(--primary);
+  font-size: 32px;
+  font-weight: 750;
+  letter-spacing: 2px;
+}
 
-    button {
-      width: 100%;
-      padding: 15px;
-      margin-top: 20px;
-      border: 0;
-      border-radius: 10px;
-      background: #333;
-      color: white;
-      font-size: 16px;
-    }
+h3 {
+  margin: 22px 0 14px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 650;
+}
 
-    button:disabled {
-      opacity: 0.5;
-    }
+p {
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.8;
+  font-size: 14px;
+}
 
-    #result {
-      margin-top: 22px;
-      padding: 14px;
-      border-radius: 10px;
-      background: #f1f3f5;
-      line-height: 1.7;
-      font-size: 14px;
-      overflow-wrap: anywhere;
-      white-space: pre-wrap;
-    }
-  </style>
+button {
+  min-height: 46px;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 12px;
+  background: var(--primary);
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+button:hover {
+  background: var(--primary-dark);
+}
+
+button:active {
+  transform: scale(0.98);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 登录按钮 */
+#loginButton,
+#verifyButton {
+  width: 100%;
+  margin-top: 14px;
+}
+
+/* 输入框 */
+input[type="text"] {
+  min-height: 46px;
+  padding: 12px 14px !important;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fafaf9;
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+}
+
+input[type="text"]:focus {
+  border-color: var(--primary);
+  background: white;
+}
+
+/* 登录状态 */
+#result {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8f8f6;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* 邀请码区域 */
+#inviteArea {
+  margin-top: 20px;
+  padding-top: 8px;
+}
+
+/* 客服列表 */
+#agentList button {
+  width: 100%;
+  margin-top: 10px;
+  text-align: left;
+  background: #f5f7fa;
+  border: 1px solid var(--border);
+  color: var(--primary);
+}
+
+#agentList button:hover {
+  background: #eaf0f7;
+}
+
+/* 聊天标题 */
+#chatTitle {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* 消息区域 */
+#messageList {
+  height: 420px !important;
+  overflow-y: auto;
+  padding: 14px !important;
+  margin-bottom: 14px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 16px;
+  background: #fafaf8;
+  scroll-behavior: smooth;
+}
+
+/* 消息气泡 */
+#messageList > div {
+  max-width: 85%;
+  padding: 11px 13px !important;
+  border: 1px solid rgba(30, 45, 60, 0.04);
+  border-radius: 14px !important;
+  line-height: 1.65;
+  font-size: 14px;
+}
+
+/* 图片 */
+#messageList img {
+  max-width: 220px;
+  max-height: 300px;
+  border-radius: 10px;
+}
+
+/* 聊天输入区域 */
+.container > div[style*="display:flex"] {
+  align-items: center;
+  gap: 8px !important;
+}
+
+#messageInput {
+  width: 100%;
+  min-width: 0 !important;
+  border-radius: 12px;
+}
+
+#sendButton {
+  width: auto;
+  min-width: 64px;
+  margin: 0;
+}
+
+#imageButton {
+  width: auto;
+  min-width: 64px;
+  margin: 0;
+  background: #edf1f5;
+  color: var(--primary);
+}
+
+#imageButton:hover {
+  background: #e1e8f0;
+}
+
+/* 手机端 */
+@media (max-width: 480px) {
+  body {
+    padding: 12px;
+  }
+
+  .container {
+    margin: 12px auto;
+    padding: 24px 16px;
+    border-radius: 18px;
+  }
+
+  #messageList {
+    height: 55vh !important;
+    min-height: 280px;
+  }
+
+  #messageList > div {
+    max-width: 90%;
+  }
+}
+
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
