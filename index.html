@@ -731,18 +731,50 @@ messageList.innerHTML = "";
     }
 
     
+
 for (const msg of data) {
   const item = document.createElement("div");
 
-  item.style.margin = "8px 0";
-  item.style.padding = "8px 10px";
-  item.style.borderRadius = "8px";
-  item.style.overflowWrap = "anywhere";
-
   const mine = msg.sender_id === userData.user.id;
 
-  item.style.textAlign = mine ? "right" : "left";
-  item.style.background = mine ? "#e8f1ff" : "#f1f3f5";
+  // 消息外层：控制左右排列
+  item.style.width = "100%";
+  item.style.maxWidth = "100%";
+  item.style.display = "flex";
+  item.style.justifyContent = mine ? "flex-end" : "flex-start";
+  item.style.margin = "14px 0";
+  item.style.padding = "0";
+  item.style.background = "transparent";
+  item.style.border = "none";
+
+  // 消息内容容器
+  const contentBox = document.createElement("div");
+  contentBox.style.maxWidth = "82%";
+  contentBox.style.minWidth = "40px";
+
+  // 发送者名称
+  const label = document.createElement("div");
+  label.textContent = mine ? "我" : "客服";
+  label.style.fontSize = "11px";
+  label.style.color = "#99958c";
+  label.style.marginBottom = "5px";
+  label.style.textAlign = mine ? "right" : "left";
+
+  contentBox.appendChild(label);
+
+  // 消息气泡
+  const bubble = document.createElement("div");
+  bubble.style.padding = "11px 14px";
+  bubble.style.borderRadius = mine
+    ? "16px 16px 4px 16px"
+    : "16px 16px 16px 4px";
+  bubble.style.background = mine ? "#eee5d7" : "#ffffff";
+  bubble.style.color = "#30343a";
+  bubble.style.fontSize = "14px";
+  bubble.style.lineHeight = "1.7";
+  bubble.style.overflowWrap = "anywhere";
+  bubble.style.border = "1px solid rgba(40,40,40,0.04)";
+  bubble.style.boxShadow = "0 2px 8px rgba(30,30,30,0.03)";
 
   if (msg.content.startsWith("IMAGE:")) {
     const imagePath = msg.content.slice(6);
@@ -752,14 +784,8 @@ for (const msg of data) {
         .from("chat-images")
         .createSignedUrl(imagePath, 3600);
 
-    const label = document.createElement("div");
-    label.textContent = mine ? "我：" : "客服：";
-    item.appendChild(label);
-
     if (imageError || !imageData?.signedUrl) {
-      const errorText = document.createElement("div");
-      errorText.textContent = "图片暂时无法显示";
-      item.appendChild(errorText);
+      bubble.textContent = "图片暂时无法显示";
     } else {
       const link = document.createElement("a");
       link.href = imageData.signedUrl;
@@ -771,21 +797,24 @@ for (const msg of data) {
       img.alt = "聊天图片";
       img.style.maxWidth = "220px";
       img.style.maxHeight = "300px";
+      img.style.width = "100%";
       img.style.objectFit = "contain";
-      img.style.borderRadius = "8px";
+      img.style.borderRadius = "9px";
       img.style.display = "block";
-      img.style.marginTop = "6px";
 
       link.appendChild(img);
-      item.appendChild(link);
+      bubble.appendChild(link);
     }
   } else {
-    item.style.whiteSpace = "pre-wrap";
-    item.textContent = (mine ? "我：" : "客服：") + msg.content;
+    bubble.style.whiteSpace = "pre-wrap";
+    bubble.textContent = msg.content;
   }
 
+  contentBox.appendChild(bubble);
+  item.appendChild(contentBox);
   messageList.appendChild(item);
 }
+
 
 
     // 只有原本在底部附近时才自动滚动到底部
