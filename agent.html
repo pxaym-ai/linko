@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -412,7 +411,7 @@ async function enterWorkspace(user) {
 
   $("loginPanel").style.display = "none";
   $("workspace").style.display = "block";
-  $("agentInfo").textContent = "客服：" + user.email;
+  $("agentInfo").textContent = "客服工作台";
   $("logoutBtn").style.display = "inline-block";
 
   await loadConversations();
