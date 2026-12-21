@@ -633,7 +633,7 @@ button.addEventListener("click", async function () {
   try {
     const { data: sessionData, error: sessionError } =
       await supabaseClient.auth.getSession();
-    console.log("当前保存的Session：", sessionData.session);
+    // 不在浏览器控制台输出认证 Session。
 
     if (sessionError) throw sessionError;
 
