@@ -987,8 +987,13 @@ async function restoreSession() {
     try {
       await enterWorkspace(data.session.user);
     } catch (error) {
-      showLoginMessage(error.message || "进入工作台失败");
+      // A stale session from a non-agent account should not leave an authorization
+      // warning permanently displayed on the login page after automatic restore.
       await supabaseClient.auth.signOut();
+      currentUser = null;
+      $("loginPanel").style.display = "block";
+      $("workspace").style.display = "none";
+      showLoginMessage("");
     }
   }
 }
