@@ -367,6 +367,8 @@ let currentUser = null;
 let currentConversationId = null;
 let conversations = [];
 let refreshTimer = null;
+let messageRefreshTimer = null;
+let visitorNamesById = {};
 let messageLoadRequestId = 0;
 let conversationOpenRequestId = 0;
   let messageRealtimeChannel = null;
@@ -449,13 +451,65 @@ async function enterWorkspace(user) {
   await loadConversations();
 
   if (refreshTimer) clearInterval(refreshTimer);
-  refreshTimer = setInterval(async () => {
-    if (!currentUser) return;
-    await loadConversations();
-    if (currentConversationId) {
-      await loadMessages(currentConversationId);
+  if (messageRefreshTimer) clearInterval(messageRefreshTimer);
+
+  // The worklist is comparatively expensive (labels + unread counts), so
+  // refresh it less often. The active chat keeps a shorter fallback interval.
+  refreshTimer = setInterval(() => {
+    if (currentUser && document.visibilityState === "visible") {
+      void loadConversations();
+    }
+  }, 60000);
+
+  messageRefreshTimer = setInterval(() => {
+    if (currentUser && currentConversationId && document.visibilityState === "visible") {
+      void loadMessages(currentConversationId);
     }
   }, 15000);
+}
+
+
+function renderConversationList() {
+  conversations.sort((a, b) => {
+    const aUnread = unreadCountsByConversation[a.id] || 0;
+    const bUnread = unreadCountsByConversation[b.id] || 0;
+    if (aUnread > 0 && bUnread === 0) return -1;
+    if (aUnread === 0 && bUnread > 0) return 1;
+    return new Date(b.updated_at || b.created_at) -
+           new Date(a.updated_at || a.created_at);
+  });
+
+  $("conversationCount").textContent = "(" + conversations.length + ")";
+  if (!conversations.length) {
+    $("conversationList").innerHTML =
+      '<div class="muted">目前还没有分配给你的会话</div>';
+    return;
+  }
+
+  $("conversationList").innerHTML = conversations.map(item => {
+    const shortId = item.user_id ? item.user_id.slice(0, 8) : "未知访客";
+    const displayName = visitorNamesById[item.user_id] || "访客 " + shortId;
+    const unreadCount = unreadCountsByConversation[item.id] || 0;
+    return `
+      <div class="conversation ${item.id === currentConversationId ? "active" : ""}"
+           data-id="${escapeHTML(item.id)}">
+        <div class="visitor-name">
+          ${escapeHTML(displayName)}
+          ${unreadCount ? `<span class="unread-badge">${unreadCount}</span>` : ""}
+        </div>
+        <div class="visitor-id">ID：${escapeHTML(item.user_id)}</div>
+        <div class="conversation-time">
+          ${escapeHTML(item.status)} · ${escapeHTML(formatTime(item.updated_at || item.created_at))}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  document.querySelectorAll(".conversation").forEach(element => {
+    element.addEventListener("click", () => {
+      openConversation(element.dataset.id);
+    });
+  });
 }
 
 
@@ -511,6 +565,7 @@ async function loadConversations() {
         visitorNames[label.visitor_id] = label.display_name;
       });
     }
+    visitorNamesById = visitorNames;
 
     // Exact HEAD counts return no message rows, avoiding transfer of every unread message.
     // Limit concurrency to protect the Data API and connection pool.
@@ -545,47 +600,7 @@ async function loadConversations() {
 
     conversations = nextConversations;
     unreadCountsByConversation = nextUnreadCounts;
-
-    conversations.sort((a, b) => {
-      const aUnread = unreadCountsByConversation[a.id] || 0;
-      const bUnread = unreadCountsByConversation[b.id] || 0;
-      if (aUnread > 0 && bUnread === 0) return -1;
-      if (aUnread === 0 && bUnread > 0) return 1;
-      return new Date(b.updated_at || b.created_at) -
-             new Date(a.updated_at || a.created_at);
-    });
-
-    $("conversationCount").textContent = "(" + conversations.length + ")";
-    if (!conversations.length) {
-      $("conversationList").innerHTML =
-        '<div class="muted">目前还没有分配给你的会话</div>';
-      return;
-    }
-
-    $("conversationList").innerHTML = conversations.map(item => {
-      const shortId = item.user_id ? item.user_id.slice(0, 8) : "未知访客";
-      const displayName = visitorNames[item.user_id] || "访客 " + shortId;
-      const unreadCount = unreadCountsByConversation[item.id] || 0;
-      return `
-        <div class="conversation ${item.id === currentConversationId ? "active" : ""}"
-             data-id="${escapeHTML(item.id)}">
-          <div class="visitor-name">
-            ${escapeHTML(displayName)}
-            ${unreadCount ? `<span class="unread-badge">${unreadCount}</span>` : ""}
-          </div>
-          <div class="visitor-id">ID：${escapeHTML(item.user_id)}</div>
-          <div class="conversation-time">
-            ${escapeHTML(item.status)} · ${escapeHTML(formatTime(item.updated_at || item.created_at))}
-          </div>
-        </div>
-      `;
-    }).join("");
-
-    document.querySelectorAll(".conversation").forEach(element => {
-      element.addEventListener("click", () => {
-        openConversation(element.dataset.id);
-      });
-    });
+    renderConversationList();
   } catch (error) {
     if (requestId === conversationLoadRequestId && currentUser?.id === agentId) {
       console.error("客服会话列表刷新失败：", error);
@@ -620,24 +635,32 @@ async function openConversation(conversationId) {
   $("sendBtn").disabled = false;
   $("imageButton").disabled = false;
 
-  // 将当前会话中访客发来的未读消息标记为已读
-const { error: readError } = await supabaseClient
-  .from("messages")
-  .update({ read_at: new Date().toISOString() })
-  .eq("conversation_id", conversationId)
-  .neq("sender_id", currentUser.id)
-  .is("read_at", null);
+  // Load history immediately; marking read is independent of the history fetch.
+  const readTask = markConversationRead(conversationId);
+  await loadMessages(conversationId);
+  await readTask;
 
-if (readError) {
-  console.error("标记已读失败：", readError.message);
+  if (requestId !== conversationOpenRequestId || currentConversationId !== conversationId) return;
+  $("messageInput").focus();
 }
 
-if (requestId !== conversationOpenRequestId || currentConversationId !== conversationId) return;
-await loadConversations();
-if (requestId !== conversationOpenRequestId || currentConversationId !== conversationId) return;
-await loadMessages(conversationId);
-if (requestId !== conversationOpenRequestId || currentConversationId !== conversationId) return;
-$("messageInput").focus();
+
+async function markConversationRead(conversationId) {
+  if (!currentUser || !conversationId) return;
+  const { error } = await supabaseClient
+    .from("messages")
+    .update({ read_at: new Date().toISOString() })
+    .eq("conversation_id", conversationId)
+    .neq("sender_id", currentUser.id)
+    .is("read_at", null);
+
+  if (error) {
+    console.error("标记已读失败：", error.message);
+    return;
+  }
+
+  unreadCountsByConversation[conversationId] = 0;
+  renderConversationList();
 }
 
 
@@ -661,8 +684,11 @@ $("messageInput").focus();
         table: "messages",
         filter: "conversation_id=eq." + conversationId
       },
-      async () => {
-        await loadMessages(conversationId);
+      (payload) => {
+        if (payload?.new?.sender_id !== currentUser?.id) {
+          void markConversationRead(conversationId);
+        }
+        void loadMessages(conversationId);
       }
     )
     .subscribe((status) => {
@@ -1072,7 +1098,9 @@ $("imageInput").addEventListener("change", async event => {
 
 $("logoutBtn").addEventListener("click", async () => {
   if (refreshTimer) clearInterval(refreshTimer);
+  if (messageRefreshTimer) clearInterval(messageRefreshTimer);
   refreshTimer = null;
+  messageRefreshTimer = null;
 
   messageLoadRequestId++;
   if (messageRealtimeChannel) {
@@ -1085,6 +1113,12 @@ $("logoutBtn").addEventListener("click", async () => {
   currentUser = null;
   currentConversationId = null;
   conversations = [];
+  visitorNamesById = {};
+  unreadCountsByConversation = {};
+  agentMessageCursor = null;
+  renderedAgentMessageIds.clear();
+  conversationOpenRequestId++;
+  conversationLoadRequestId++;
 
   $("workspace").style.display = "none";
   $("loginPanel").style.display = "block";
@@ -1097,6 +1131,16 @@ $("logoutBtn").addEventListener("click", async () => {
   $("sendBtn").disabled = true;
   showLoginMessage("");
 });
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !currentUser) return;
+  void loadConversations();
+  if (currentConversationId) {
+    void loadMessages(currentConversationId);
+    void markConversationRead(currentConversationId);
+  }
+});
+
 
 async function restoreSession() {
   const { data, error } = await supabaseClient.auth.getSession();
