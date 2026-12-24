@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LINKO 客服工作台</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -167,6 +167,7 @@
     }
     .msg-row {
   display: flex;
+  align-items: flex-start;
   margin: 12px 0;
   width: 100%;
   min-width: 0;
@@ -175,14 +176,22 @@
 .msg-row.mine {
   justify-content: flex-end;
 }
-    .msg-row.mine {
-  justify-content: flex-end;
+
+/* Constrain the message wrapper, not the text's intrinsic width.
+   This keeps short messages such as "123" on one line while allowing
+   long messages to wrap within a predictable bubble width. */
+.msg-row > div {
+  width: fit-content;
+  max-width: min(75%, 520px);
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .bubble {
-  display: inline-block;
-  width: fit-content;
-  max-width: min(75%, 520px);
+  display: block;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
   min-width: 40px;
   padding: 10px 13px;
   border-radius: 12px;
@@ -190,9 +199,9 @@
   border: 1px solid #e8edf3;
   font-size: 14px;
   line-height: 1.55;
-  overflow-wrap: break-word;
-  word-break: normal;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
     .mine .bubble {
       background: #2869d8;
@@ -253,7 +262,8 @@
       .visitor-id { font-size: 10px; }
       .conversation-time { font-size: 10px; }
       #messages { padding: 12px; }
-      .bubble { max-width: 88%; font-size: 13px; }
+      .msg-row > div { max-width: 88%; }
+      .bubble { max-width: 100%; font-size: 13px; }
       .composer { padding: 9px; gap: 6px; }
       .send-btn { padding: 0 13px; }
       .topbar { padding: 0 12px; }
@@ -357,15 +367,39 @@ let currentUser = null;
 let currentConversationId = null;
 let conversations = [];
 let refreshTimer = null;
-let loadingMessages = false;
+let messageRefreshTimer = null;
+let visitorNamesById = {};
+let messageLoadRequestId = 0;
+let conversationOpenRequestId = 0;
   let messageRealtimeChannel = null;
   let lastRenderedMessagesKey = "";
+let agentMessageCursor = null;
+let renderedAgentMessageIds = new Set();
+let conversationLoadRequestId = 0;
+let unreadCountsByConversation = {};
 
 const $ = id => document.getElementById(id);
 
 function showLoginMessage(message, success = false) {
   $("loginMessage").style.color = success ? "#16834a" : "#d04444";
   $("loginMessage").textContent = message;
+}
+
+function getChatErrorMessage(error) {
+  const message = String(error && error.message || "");
+  if (message.includes("LINKO_MESSAGE_RATE_LIMIT")) {
+    return "发送过于频繁，请稍后再试。";
+  }
+  if (message.includes("LINKO_MESSAGE_TOO_LONG")) {
+    return "消息不能超过 4000 个字符。";
+  }
+  if (message.includes("LINKO_MESSAGE_EMPTY")) {
+    return "请输入消息内容。";
+  }
+  if (message.includes("row-level security") || message.includes("policy")) {
+    return "当前操作暂不可用，请确认会话状态后重试。";
+  }
+  return "发送失败，请稍后重试。";
 }
 
 function escapeHTML(value) {
@@ -417,84 +451,35 @@ async function enterWorkspace(user) {
   await loadConversations();
 
   if (refreshTimer) clearInterval(refreshTimer);
-  refreshTimer = setInterval(async () => {
-    if (!currentUser) return;
-    await loadConversations();
-    if (currentConversationId) {
-      await loadMessages(currentConversationId);
+  if (messageRefreshTimer) clearInterval(messageRefreshTimer);
+
+  // The worklist is comparatively expensive (labels + unread counts), so
+  // refresh it less often. The active chat keeps a shorter fallback interval.
+  refreshTimer = setInterval(() => {
+    if (currentUser && document.visibilityState === "visible") {
+      void loadConversations();
     }
-  }, 4000);
+  }, 60000);
+
+  messageRefreshTimer = setInterval(() => {
+    if (currentUser && currentConversationId && document.visibilityState === "visible") {
+      void loadMessages(currentConversationId);
+    }
+  }, 15000);
 }
 
 
-async function loadConversations() {
-  if (!currentUser) return;
-
-  const { data, error } = await supabaseClient
-    .from("conversations")
-    .select("id, user_id, agent_id, status, created_at, updated_at")
-    .eq("organization_id", ORGANIZATION_ID)
-    .eq("agent_id", currentUser.id)
-    .order("updated_at", { ascending: false });
-
-  if (error) {
-    $("conversationList").innerHTML =
-      '<div class="muted">读取会话失败：' + escapeHTML(error.message) + '</div>';
-    return;
-  }
-
-  conversations = data || [];
-
-  // 查询访客备注名称
-  const visitorNames = {};
-  const visitorIds = [
-    ...new Set(conversations.map(item => item.user_id).filter(Boolean))
-  ];
-
-  if (visitorIds.length > 0) {
-    const { data: labels, error: labelError } = await supabaseClient
-      .from("visitor_labels")
-      .select("visitor_id, display_name")
-      .eq("agent_id", currentUser.id)
-      .in("visitor_id", visitorIds);
-
-    if (!labelError && labels) {
-      labels.forEach(label => {
-        visitorNames[label.visitor_id] = label.display_name;
-      });
-    }
-  }
-
-  // 查询所有访客未读消息
-  const unreadCounts = {};
-
-  const { data: unreadMessages, error: unreadError } = await supabaseClient
-    .from("messages")
-    .select("conversation_id")
-    .is("read_at", null)
-    .neq("sender_id", currentUser.id);
-
-  if (!unreadError && unreadMessages) {
-    unreadMessages.forEach(message => {
-      unreadCounts[message.conversation_id] =
-        (unreadCounts[message.conversation_id] || 0) + 1;
-    });
-  }
-
-  // 未读会话置顶，其余会话保持原有更新时间排序
+function renderConversationList() {
   conversations.sort((a, b) => {
-    const aUnread = unreadCounts[a.id] || 0;
-    const bUnread = unreadCounts[b.id] || 0;
-
+    const aUnread = unreadCountsByConversation[a.id] || 0;
+    const bUnread = unreadCountsByConversation[b.id] || 0;
     if (aUnread > 0 && bUnread === 0) return -1;
     if (aUnread === 0 && bUnread > 0) return 1;
-
     return new Date(b.updated_at || b.created_at) -
            new Date(a.updated_at || a.created_at);
   });
 
   $("conversationCount").textContent = "(" + conversations.length + ")";
-
   if (!conversations.length) {
     $("conversationList").innerHTML =
       '<div class="muted">目前还没有分配给你的会话</div>';
@@ -502,18 +487,15 @@ async function loadConversations() {
   }
 
   $("conversationList").innerHTML = conversations.map(item => {
-    const shortId = item.user_id
-      ? item.user_id.slice(0, 8)
-      : "未知访客";
-
-    const displayName = visitorNames[item.user_id] || "访客 " + shortId;
-
+    const shortId = item.user_id ? item.user_id.slice(0, 8) : "未知访客";
+    const displayName = visitorNamesById[item.user_id] || "访客 " + shortId;
+    const unreadCount = unreadCountsByConversation[item.id] || 0;
     return `
       <div class="conversation ${item.id === currentConversationId ? "active" : ""}"
            data-id="${escapeHTML(item.id)}">
         <div class="visitor-name">
           ${escapeHTML(displayName)}
-          ${unreadCounts[item.id] ? `<span class="unread-badge">${unreadCounts[item.id]}</span>` : ""}
+          ${unreadCount ? `<span class="unread-badge">${unreadCount}</span>` : ""}
         </div>
         <div class="visitor-id">ID：${escapeHTML(item.user_id)}</div>
         <div class="conversation-time">
@@ -531,8 +513,113 @@ async function loadConversations() {
 }
 
 
+async function loadConversations() {
+  if (!currentUser) return;
+  const requestId = ++conversationLoadRequestId;
+  const agentId = currentUser.id;
+
+  try {
+    // Page the assigned conversation list so it is not silently capped by
+    // the project's PostgREST max-row setting.
+    const rows = [];
+    const pageSize = 500;
+    let offset = 0;
+    while (true) {
+      const { data: page, error } = await supabaseClient
+        .from("conversations")
+        .select("id, user_id, agent_id, status, created_at, updated_at")
+        .eq("organization_id", ORGANIZATION_ID)
+        .eq("agent_id", agentId)
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + pageSize - 1);
+
+      if (error) throw error;
+      if (requestId !== conversationLoadRequestId || currentUser?.id !== agentId) return;
+      if (page?.length) rows.push(...page);
+      if (!page || page.length < pageSize) break;
+      offset += pageSize;
+    }
+
+    const nextConversations = rows;
+    const visitorNames = {};
+    const visitorIds = [
+      ...new Set(nextConversations.map(item => item.user_id).filter(Boolean))
+    ];
+
+    // Visitor notes are fetched in bounded batches to stay below URL/filter limits.
+    for (let start = 0; start < visitorIds.length; start += 200) {
+      const batch = visitorIds.slice(start, start + 200);
+      const { data: labels, error: labelError } = await supabaseClient
+        .from("visitor_labels")
+        .select("visitor_id, display_name")
+        .eq("agent_id", agentId)
+        .in("visitor_id", batch);
+
+      if (requestId !== conversationLoadRequestId || currentUser?.id !== agentId) return;
+      if (labelError) {
+        console.warn("访客备注读取失败：", labelError);
+        continue;
+      }
+      (labels || []).forEach(label => {
+        visitorNames[label.visitor_id] = label.display_name;
+      });
+    }
+    visitorNamesById = visitorNames;
+
+    // Exact HEAD counts return no message rows, avoiding transfer of every unread message.
+    // Limit concurrency to protect the Data API and connection pool.
+    const nextUnreadCounts = {};
+    let nextIndex = 0;
+    const workerCount = Math.min(8, nextConversations.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (nextIndex < nextConversations.length) {
+        const index = nextIndex++;
+        const conversation = nextConversations[index];
+        const { count, error: countError } = await supabaseClient
+          .from("messages")
+          .select("id", { count: "exact", head: true })
+          .eq("conversation_id", conversation.id)
+          .is("read_at", null)
+          .neq("sender_id", agentId);
+
+        if (requestId !== conversationLoadRequestId || currentUser?.id !== agentId) return;
+        if (countError) {
+          console.warn("未读消息计数失败：", conversation.id, countError);
+          // Keep the last known count rather than silently showing zero.
+          if (Object.prototype.hasOwnProperty.call(unreadCountsByConversation, conversation.id)) {
+            nextUnreadCounts[conversation.id] = unreadCountsByConversation[conversation.id];
+          }
+        } else {
+          nextUnreadCounts[conversation.id] = count || 0;
+        }
+      }
+    });
+    await Promise.all(workers);
+    if (requestId !== conversationLoadRequestId || currentUser?.id !== agentId) return;
+
+    conversations = nextConversations;
+    unreadCountsByConversation = nextUnreadCounts;
+    renderConversationList();
+  } catch (error) {
+    if (requestId === conversationLoadRequestId && currentUser?.id === agentId) {
+      console.error("客服会话列表刷新失败：", error);
+      // Preserve the last successfully rendered list during transient errors.
+    }
+  }
+}
+
 async function openConversation(conversationId) {
+  const requestId = ++conversationOpenRequestId;
+  const changedConversation = currentConversationId !== conversationId;
   currentConversationId = conversationId;
+  if (changedConversation) {
+    agentMessageCursor = null;
+    renderedAgentMessageIds.clear();
+    $("messages").innerHTML = "";
+    lastRenderedMessagesKey = "";
+    messageLoadRequestId++;
+  }
   subscribeToAgentMessages(conversationId);
   
   $("deleteChatBtn").style.display = "inline-block";
@@ -548,21 +635,34 @@ async function openConversation(conversationId) {
   $("sendBtn").disabled = false;
   $("imageButton").disabled = false;
 
-  // 将当前会话中访客发来的未读消息标记为已读
-const { error: readError } = await supabaseClient
-  .from("messages")
-  .update({ read_at: new Date().toISOString() })
-  .eq("conversation_id", conversationId)
-  .neq("sender_id", currentUser.id)
-  .is("read_at", null);
+  // Load history immediately; marking read is independent of the history fetch.
+  const readTask = markConversationRead(conversationId);
+  await loadMessages(conversationId);
+  await readTask;
 
-if (readError) {
-  console.error("标记已读失败：", readError.message);
+  if (requestId !== conversationOpenRequestId || currentConversationId !== conversationId) return;
+  $("messageInput").focus();
 }
 
-await loadConversations();
-await loadMessages(conversationId);
-  $("messageInput").focus();
+
+async function markConversationRead(conversationId) {
+  if (!currentUser || !conversationId) return;
+  const agentId = currentUser.id;
+  const { error } = await supabaseClient
+    .from("messages")
+    .update({ read_at: new Date().toISOString() })
+    .eq("conversation_id", conversationId)
+    .neq("sender_id", agentId)
+    .is("read_at", null);
+
+  if (error) {
+    console.error("标记已读失败：", error.message);
+    return;
+  }
+  if (currentUser?.id !== agentId) return;
+
+  unreadCountsByConversation[conversationId] = 0;
+  renderConversationList();
 }
 
 
@@ -586,107 +686,149 @@ await loadMessages(conversationId);
         table: "messages",
         filter: "conversation_id=eq." + conversationId
       },
-      async () => {
-        await loadMessages(conversationId);
+      (payload) => {
+        if (payload?.new?.sender_id !== currentUser?.id) {
+          void markConversationRead(conversationId);
+        }
+        void loadMessages(conversationId);
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        void loadMessages(conversationId);
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        console.warn("客服 Realtime 状态：", status);
+      }
+    });
 }
 async function loadMessages(conversationId) {
-  if (loadingMessages || !currentUser) return;
-  loadingMessages = true;
-
+  if (!currentUser || !conversationId || conversationId !== currentConversationId) return;
+  const requestId = ++messageLoadRequestId;
   const messageBox = $("messages");
+  const isInitialLoad = !agentMessageCursor || agentMessageCursor.conversationId !== conversationId;
   const wasNearBottom =
     messageBox.scrollHeight - messageBox.scrollTop - messageBox.clientHeight < 100;
 
   try {
-    const { data, error } = await supabaseClient
-      .from("messages")
-      .select("id, conversation_id, sender_id, content, created_at")
-      .eq("conversation_id", conversationId)
-      .order("created_at", { ascending: true });
+    const pageSize = 500;
+    const data = [];
 
-    if (conversationId !== currentConversationId) return;
-
-    if (error) throw error;
-    
-    const messagesKey =
-  conversationId + ":" +
-  (data || []).map(message =>
-    message.id + ":" + message.content + ":" + message.created_at
-  ).join("|");
-
-if (messagesKey === lastRenderedMessagesKey) {
-  return;
-}
-
-lastRenderedMessagesKey = messagesKey;
-    
-    if (!data || !data.length) {
-      messageBox.innerHTML = '<div class="empty">暂无聊天记录，可以发送第一条消息。</div>';
-      return;
+    if (isInitialLoad) {
+      let offset = 0;
+      while (true) {
+        const { data: page, error } = await supabaseClient
+          .from("messages")
+          .select("id, conversation_id, sender_id, content, created_at")
+          .eq("conversation_id", conversationId)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
+        if (error) throw error;
+        if (page?.length) data.push(...page);
+        if (!page || page.length < pageSize) break;
+        offset += pageSize;
+      }
+    } else if (agentMessageCursor.empty) {
+      const { data: page, error } = await supabaseClient
+        .from("messages")
+        .select("id, conversation_id, sender_id, content, created_at")
+        .eq("conversation_id", conversationId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(pageSize);
+      if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
+      if (error) throw error;
+      if (page?.length) data.push(...page);
+    } else {
+      const cursor = agentMessageCursor;
+      const { data: page, error } = await supabaseClient
+        .from("messages")
+        .select("id, conversation_id, sender_id, content, created_at")
+        .eq("conversation_id", conversationId)
+        .or(`created_at.gt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(pageSize);
+      if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
+      if (error) throw error;
+      if (page?.length) data.push(...page);
     }
 
-    const rows = [];
+    if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
+    const loadErrorStatus = $("messageLoadError");
+    if (loadErrorStatus) loadErrorStatus.remove();
+
+    if (isInitialLoad) {
+      messageBox.innerHTML = "";
+      renderedAgentMessageIds.clear();
+      if (!data.length) {
+        messageBox.innerHTML = '<div class="empty">暂无聊天记录，可以发送第一条消息。</div>';
+        agentMessageCursor = { conversationId, empty: true };
+        return;
+      }
+    }
 
     for (const message of data) {
+      if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
+      if (renderedAgentMessageIds.has(message.id)) continue;
       const mine = message.sender_id === currentUser.id;
-
       let contentHTML = "";
 
       if (message.content.startsWith("IMAGE:")) {
         const imagePath = message.content.slice(6);
-
-        const { data: imageData, error: imageError } =
-          await supabaseClient.storage
-            .from("chat-images")
-            .createSignedUrl(imagePath, 3600);
-
+        const { data: imageData, error: imageError } = await supabaseClient.storage
+          .from("chat-images")
+          .createSignedUrl(imagePath, 3600);
+        if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
         if (imageError || !imageData?.signedUrl) {
           contentHTML = '<div class="bubble">图片暂时无法显示</div>';
         } else {
           const safeUrl = escapeHTML(imageData.signedUrl);
-
           contentHTML = `
             <div class="bubble">
               <a href="${safeUrl}" target="_blank" rel="noopener noreferrer">
-                <img
-                  src="${safeUrl}"
-                  alt="聊天图片"
-                  style="max-width:220px;max-height:300px;object-fit:contain;border-radius:8px;display:block;"
-                >
+                <img src="${safeUrl}" alt="聊天图片"
+                  style="max-width:220px;max-height:300px;object-fit:contain;border-radius:8px;display:block;">
               </a>
-            </div>
-          `;
+            </div>`;
         }
       } else {
         contentHTML = `<div class="bubble">${escapeHTML(message.content)}</div>`;
       }
 
-      rows.push(`
-        <div class="msg-row ${mine ? "mine" : ""}">
-          <div>
-            ${contentHTML}
-            <div class="msg-time">${escapeHTML(formatTime(message.created_at))}</div>
-          </div>
-        </div>
-      `);
+      const row = document.createElement("div");
+      row.className = "msg-row " + (mine ? "mine" : "");
+      const body = document.createElement("div");
+      body.innerHTML = contentHTML +
+        '<div class="msg-time">' + escapeHTML(formatTime(message.created_at)) + '</div>';
+      row.appendChild(body);
+      messageBox.appendChild(row);
+      renderedAgentMessageIds.add(message.id);
     }
 
-    if (conversationId !== currentConversationId) return;
-
-    messageBox.innerHTML = rows.join("");
-
-    if (wasNearBottom) {
-      messageBox.scrollTop = messageBox.scrollHeight;
+    if (data.length) {
+      const newest = data[data.length - 1];
+      agentMessageCursor = {
+        conversationId,
+        created_at: newest.created_at,
+        id: newest.id
+      };
+      if (wasNearBottom) messageBox.scrollTop = messageBox.scrollHeight;
     }
-
   } catch (error) {
-    messageBox.innerHTML =
-      '<div class="empty">读取聊天记录失败：' + escapeHTML(error.message) + '</div>';
-  } finally {
-    loadingMessages = false;
+    if (requestId === messageLoadRequestId && conversationId === currentConversationId) {
+      console.error("客服消息增量同步失败：", error);
+      let status = $("messageLoadError");
+      if (!status) {
+        status = document.createElement("div");
+        status.id = "messageLoadError";
+        status.className = "empty";
+        status.style.color = "#9a642b";
+        messageBox.prepend(status);
+      }
+      status.textContent = "连接暂时异常，正在自动重试；已有聊天记录仍保留。";
+    }
   }
 }
 
@@ -697,8 +839,9 @@ $("deleteChatBtn").addEventListener("click", async () => {
     return;
   }
 
+  const conversationId = currentConversationId;
   const confirmed = confirm(
-    "确定删除这个访客的全部聊天记录吗？\n\n删除后，访客和客服双方都将无法查看这些消息，且无法恢复。"
+    "确定删除这个访客的全部聊天记录吗？\n\n关联图片也会一并清理。删除后，访客和客服双方都无法恢复这些消息。"
   );
 
   if (!confirmed) return;
@@ -706,21 +849,23 @@ $("deleteChatBtn").addEventListener("click", async () => {
   $("deleteChatBtn").disabled = true;
 
   try {
-    const { error } = await supabaseClient
-      .from("messages")
-      .delete()
-      .eq("conversation_id", currentConversationId);
+    const { data, error } = await supabaseClient.functions.invoke(
+      "delete-chat-messages",
+      { body: { conversationId } }
+    );
 
     if (error) throw error;
+    if (!data?.success) throw new Error(data?.error || "删除未完成");
 
-    $("messages").innerHTML =
-      '<div class="empty">聊天记录已删除，可以继续发送新消息。</div>';
+    if (currentConversationId === conversationId) {
+      $("messages").innerHTML =
+        '<div class="empty">聊天记录已删除，可以继续发送新消息。</div>';
+    }
 
     await loadConversations();
-
-    alert("聊天记录已删除");
+    alert(`聊天记录已删除（${data.deletedMessages} 条消息，${data.deletedImages} 张图片）`);
   } catch (error) {
-    alert("删除失败：" + error.message);
+    alert("删除失败：" + (error.message || "请稍后重试"));
   } finally {
     $("deleteChatBtn").disabled = false;
   }
@@ -828,8 +973,12 @@ $("loginForm").addEventListener("submit", async event => {
 $("sendForm").addEventListener("submit", async event => {
   event.preventDefault();
 
-  const content = $("messageInput").value.trim();
-  if (!content || !currentConversationId || !currentUser) return;
+  const input = $("messageInput");
+  const originalInputValue = input.value;
+  const content = originalInputValue.trim();
+  const conversationId = currentConversationId;
+  const senderId = currentUser?.id;
+  if (!content || !conversationId || !senderId) return;
 
   $("sendBtn").disabled = true;
 
@@ -837,20 +986,23 @@ $("sendForm").addEventListener("submit", async event => {
     const { error } = await supabaseClient
       .from("messages")
       .insert({
-        conversation_id: currentConversationId,
-        sender_id: currentUser.id,
+        conversation_id: conversationId,
+        sender_id: senderId,
         content: content
       });
 
     if (error) throw error;
 
-    $("messageInput").value = "";
-    await loadMessages(currentConversationId);
+    if (input.value === originalInputValue) input.value = "";
+    if (currentConversationId === conversationId) {
+      await loadMessages(conversationId);
+    }
     await loadConversations();
-    $("messageInput").focus();
+    if (currentConversationId === conversationId) input.focus();
 
   } catch (error) {
-    alert("发送失败：" + error.message);
+    console.error("Agent message send failed:", error);
+    alert("发送失败：" + getChatErrorMessage(error));
   } finally {
     $("sendBtn").disabled = false;
   }
@@ -884,6 +1036,9 @@ $("imageInput").addEventListener("change", async event => {
     return;
   }
 
+  const targetConversationId = currentConversationId;
+  const targetUserId = currentUser.id;
+
   $("imageButton").disabled = true;
 
   let imagePath = null;
@@ -897,7 +1052,7 @@ $("imageInput").addEventListener("change", async event => {
     }[file.type];
 
     imagePath =
-      currentConversationId + "/" + crypto.randomUUID() + "." + extension;
+      targetConversationId + "/" + crypto.randomUUID() + "." + extension;
 
     const { error: uploadError } = await supabaseClient
       .storage
@@ -912,14 +1067,16 @@ $("imageInput").addEventListener("change", async event => {
     const { error: insertError } = await supabaseClient
       .from("messages")
       .insert({
-        conversation_id: currentConversationId,
-        sender_id: currentUser.id,
+        conversation_id: targetConversationId,
+        sender_id: targetUserId,
         content: "IMAGE:" + imagePath
       });
 
     if (insertError) throw insertError;
 
-    await loadMessages(currentConversationId);
+    if (currentConversationId === targetConversationId) {
+      await loadMessages(targetConversationId);
+    }
     await loadConversations();
     alert("图片发送成功");
 
@@ -931,7 +1088,8 @@ $("imageInput").addEventListener("change", async event => {
         .remove([imagePath]);
     }
 
-    alert("图片发送失败：" + error.message);
+    console.error("Agent image send failed:", error);
+    alert("图片发送失败：" + getChatErrorMessage(error));
 
   } finally {
     $("imageButton").disabled = false;
@@ -942,13 +1100,27 @@ $("imageInput").addEventListener("change", async event => {
 
 $("logoutBtn").addEventListener("click", async () => {
   if (refreshTimer) clearInterval(refreshTimer);
+  if (messageRefreshTimer) clearInterval(messageRefreshTimer);
   refreshTimer = null;
+  messageRefreshTimer = null;
+
+  messageLoadRequestId++;
+  if (messageRealtimeChannel) {
+    await supabaseClient.removeChannel(messageRealtimeChannel);
+    messageRealtimeChannel = null;
+  }
 
   await supabaseClient.auth.signOut();
 
   currentUser = null;
   currentConversationId = null;
   conversations = [];
+  visitorNamesById = {};
+  unreadCountsByConversation = {};
+  agentMessageCursor = null;
+  renderedAgentMessageIds.clear();
+  conversationOpenRequestId++;
+  conversationLoadRequestId++;
 
   $("workspace").style.display = "none";
   $("loginPanel").style.display = "block";
@@ -962,6 +1134,16 @@ $("logoutBtn").addEventListener("click", async () => {
   showLoginMessage("");
 });
 
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !currentUser) return;
+  void loadConversations();
+  if (currentConversationId) {
+    void loadMessages(currentConversationId);
+    void markConversationRead(currentConversationId);
+  }
+});
+
+
 async function restoreSession() {
   const { data, error } = await supabaseClient.auth.getSession();
 
@@ -974,8 +1156,18 @@ async function restoreSession() {
     try {
       await enterWorkspace(data.session.user);
     } catch (error) {
-      showLoginMessage(error.message || "进入工作台失败");
+      // A stale session from a non-agent account should not leave an authorization
+      // warning permanently displayed on the login page after automatic restore.
       await supabaseClient.auth.signOut();
+      currentUser = null;
+      $("loginPanel").style.display = "block";
+      $("workspace").style.display = "none";
+
+      const isUnauthorizedAgent =
+        String(error && error.message || "").includes("当前账号不是 ACE888 的有效客服账号");
+      showLoginMessage(
+        isUnauthorizedAgent ? "" : "无法恢复登录状态，请重新登录。"
+      );
     }
   }
 }

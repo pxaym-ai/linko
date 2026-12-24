@@ -489,7 +489,7 @@ select {
     </style>
 
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 </head>
 
 <body>
@@ -614,7 +614,7 @@ select {
   }
 );
 
-      result.innerText = "Supabase 初始化成功，等待登录……";
+      result.innerText = "系统初始化完成，正在等待连接……";
 
     } catch (error) {
       result.innerText = "初始化失败：" + error.message;
@@ -695,21 +695,21 @@ document.getElementById("verifyButton").addEventListener("click", async function
       document.getElementById("invitePage").style.display = "none";
       document.getElementById("chatPage").style.display = "block";
 
-      await loadAgents();
+      await loadAgents(code);
 
     } else {
       inviteResult.innerText = "邀请码错误，请重新输入。";
     }
 
   } catch (error) {
-    inviteResult.innerText = "验证失败：" + error.message;
+    inviteResult.innerText = "暂时无法验证邀请码，请稍后重试。";
 
   } finally {
     verifyButton.disabled = false;
   }
 });
     // 加载客服列表
-async function loadAgents() {
+async function loadAgents(inviteCode) {
   const agentArea = document.getElementById("agentArea");
   const agentList = document.getElementById("agentList");
 
@@ -718,7 +718,8 @@ async function loadAgents() {
 
   try {
     const { data, error } = await supabaseClient.rpc(
-      "get_ace888_agents"
+      "get_ace888_agents",
+      { p_code: inviteCode }
     );
 
     if (error) throw error;
@@ -736,19 +737,38 @@ async function loadAgents() {
   card.type = "button";
   card.className = "agent-card";
 
-  card.innerHTML = `
-    <span class="agent-card-left">
-      <span class="agent-avatar">客服</span>
-      <span class="agent-info">
-        <span class="agent-name">${agent.nickname}</span>
-        <span class="agent-status">在线 · 为您提供服务</span>
-      </span>
-    </span>
-    <span class="agent-arrow">›</span>
-  `;
+  const left = document.createElement("span");
+  left.className = "agent-card-left";
+
+  const avatar = document.createElement("span");
+  avatar.className = "agent-avatar";
+  avatar.textContent = "客服";
+
+  const info = document.createElement("span");
+  info.className = "agent-info";
+
+  const name = document.createElement("span");
+  name.className = "agent-name";
+  name.textContent = agent.nickname?.trim() || "在线客服";
+
+  const status = document.createElement("span");
+  status.className = "agent-status";
+  status.textContent = "在线 · 为您提供服务";
+
+  info.appendChild(name);
+  info.appendChild(status);
+  left.appendChild(avatar);
+  left.appendChild(info);
+
+  const arrow = document.createElement("span");
+  arrow.className = "agent-arrow";
+  arrow.textContent = "›";
+
+  card.appendChild(left);
+  card.appendChild(arrow);
 
   card.addEventListener("click", function() {
-    startConversation(agent.agent_id, agent.nickname);
+    startConversation(agent.agent_id, agent.nickname, inviteCode);
   });
 
   agentList.appendChild(card);
@@ -756,15 +776,16 @@ async function loadAgents() {
 
 
   } catch (error) {
-    agentList.innerText = "客服列表加载失败：" + error.message;
+    agentList.innerText = "客服列表暂时无法加载，请稍后重试。";
   }
 }
     let currentConversationId = null;
     let messageRealtimeChannel = null;
 let messageRefreshTimer = null;
 let isLoadingMessages = false;
+let messageRefreshQueued = false;
 
-async function startConversation(agentId, agentNickname) {
+async function startConversation(agentId, agentNickname, inviteCode) {
   const agentArea = document.getElementById("agentArea");
   const chatArea = document.getElementById("chatArea");
   const agentList = document.getElementById("agentList");
@@ -775,14 +796,20 @@ async function startConversation(agentId, agentNickname) {
     const { data, error } = await supabaseClient.rpc(
       "start_guest_conversation",
       {
-        p_code: "ACE888",
+        p_code: inviteCode,
         p_agent_id: agentId
       }
     );
 
     if (error) throw error;
+    if (!data) throw new Error("邀请码无效或请求过于频繁，请稍后重试。");
 
     currentConversationId = data;
+    messageCursor = null;
+    renderedMessageIds.clear();
+    lastRenderedMessagesKey = "";
+    lastRenderedConversationId = null;
+    document.getElementById("messageList").innerHTML = "";
     subscribeToMessages();
 
     document.getElementById("chatTitle").innerText =
@@ -798,25 +825,50 @@ async function startConversation(agentId, agentNickname) {
       clearInterval(messageRefreshTimer);
     }
 
-    // 每3秒自动读取一次最新消息
+    // Realtime 负责即时通知；较低频率的轮询用于网络断线后的恢复。
     messageRefreshTimer = setInterval(function() {
-      loadMessages();
-    }, 3000);
+      void loadMessages();
+    }, 15000);
 
   } catch (error) {
-    agentList.innerText =
-      "创建会话失败：" + error.message;
+    console.error("Visitor conversation start failed:", error);
+    agentList.innerHTML = "";
+    const message = document.createElement("div");
+    message.textContent = "暂时无法创建会话，请检查网络后重试。";
+    message.style.cssText = "padding:10px 0;color:#8a5a20;font-size:13px;";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = "重试连接";
+    retry.addEventListener("click", () => {
+      void startConversation(agentId, agentNickname, inviteCode);
+    });
+    agentList.append(message, retry);
   }
 }
-    document.getElementById("sendButton")
-  .addEventListener("click", sendMessage);
+function getChatErrorMessage(error) {
+  const message = String(error && error.message || "");
+  if (message.includes("LINKO_MESSAGE_RATE_LIMIT")) {
+    return "发送过于频繁，请稍后再试。";
+  }
+  if (message.includes("LINKO_MESSAGE_TOO_LONG")) {
+    return "消息不能超过 4000 个字符。";
+  }
+  if (message.includes("LINKO_MESSAGE_EMPTY")) {
+    return "请输入消息内容。";
+  }
+  if (message.includes("row-level security") || message.includes("policy")) {
+    return "当前操作暂不可用，请确认会话状态后重试。";
+  }
+  return "发送失败，请稍后重试。";
+}
 
     async function sendMessage() {
   const input = document.getElementById("messageInput");
   const messageList = document.getElementById("messageList");
   const sendButton = document.getElementById("sendButton");
 
-  const content = input.value.trim();
+  const originalInputValue = input.value;
+  const content = originalInputValue.trim();
 
   if (!content) {
     alert("请输入消息内容");
@@ -828,6 +880,7 @@ async function startConversation(agentId, agentNickname) {
     return;
   }
 
+  const conversationId = currentConversationId;
   sendButton.disabled = true;
 
   try {
@@ -840,20 +893,23 @@ async function startConversation(agentId, agentNickname) {
     const { error } = await supabaseClient
       .from("messages")
       .insert({
-        conversation_id: currentConversationId,
+        conversation_id: conversationId,
         sender_id: userData.user.id,
         content: content
       });
 
     if (error) throw error;
 
-    input.value = "";
+    if (input.value === originalInputValue) input.value = "";
 
-    // 发送成功后立即刷新消息
-    await loadMessages();
+    // 仅在仍处于原会话时刷新消息
+    if (currentConversationId === conversationId) {
+      await loadMessages();
+    }
 
   } catch (error) {
-    alert("发送失败：" + error.message);
+    console.error("Visitor message send failed:", error);
+    alert("发送失败：" + getChatErrorMessage(error));
   } finally {
     sendButton.disabled = false;
   }
@@ -874,6 +930,8 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
     event.target.value = "";
     return;
   }
+
+  const targetConversationId = currentConversationId;
 
   if (file.size > 5 * 1024 * 1024) {
     alert("图片不能超过 5MB");
@@ -898,6 +956,7 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
 
     if (userError) throw userError;
     if (!userData.user) throw new Error("登录状态已失效");
+    const targetUserId = userData.user.id;
 
     const extension = {
       "image/jpeg": "jpg",
@@ -907,7 +966,7 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
     }[file.type];
 
     imagePath =
-      currentConversationId + "/" + crypto.randomUUID() + "." + extension;
+      targetConversationId + "/" + crypto.randomUUID() + "." + extension;
 
     // 上传图片到 Supabase Storage
     const { error: uploadError } = await supabaseClient
@@ -924,14 +983,16 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
     const { error: insertError } = await supabaseClient
       .from("messages")
       .insert({
-        conversation_id: currentConversationId,
-        sender_id: userData.user.id,
+        conversation_id: targetConversationId,
+        sender_id: targetUserId,
         content: "IMAGE:" + imagePath
       });
 
     if (insertError) throw insertError;
 
-    await loadMessages();
+    if (currentConversationId === targetConversationId) {
+      await loadMessages();
+    }
     alert("图片发送成功");
 
   } catch (error) {
@@ -943,7 +1004,8 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
         .remove([imagePath]);
     }
 
-    alert("图片发送失败：" + error.message);
+    console.error("Visitor image send failed:", error);
+    alert("图片发送失败：" + getChatErrorMessage(error));
 
   } finally {
     imageButton.disabled = false;
@@ -958,6 +1020,7 @@ document.getElementById("sendButton")
 let lastRenderedMessagesKey = "";
     let lastRenderedConversationId = null;
 let renderedMessageIds = new Set();
+let messageCursor = null;
     function subscribeToMessages() {
   if (!currentConversationId) return;
 
@@ -982,174 +1045,186 @@ let renderedMessageIds = new Set();
         await loadMessages();
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        // 建立或恢复订阅后立即补拉可能漏掉的消息。
+        void loadMessages();
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        // 15 秒轮询作为 Realtime 断线期间的兜底。
+        console.warn("访客 Realtime 状态：", status);
+      }
+    });
 }
     
     async function loadMessages() {
   const messageList = document.getElementById("messageList");
+  if (!currentConversationId) return;
+  if (isLoadingMessages) {
+    messageRefreshQueued = true;
+    return;
+  }
 
-  if (!currentConversationId || isLoadingMessages) return;
-
+  const conversationId = currentConversationId;
+  const isInitialLoad = !messageCursor;
   isLoadingMessages = true;
-
-  // 记录刷新前的滚动位置
-const oldScrollTop = messageList.scrollTop;
-const oldScrollHeight = messageList.scrollHeight;
-const wasNearBottom =
-  oldScrollHeight - oldScrollTop - messageList.clientHeight < 80;
+  const wasNearBottom =
+    messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight < 80;
 
   try {
-    const { data: userData, error: userError } =
-      await supabaseClient.auth.getUser();
-
+    const { data: userData, error: userError } = await supabaseClient.auth.getUser();
     if (userError) throw userError;
+    if (!userData?.user) throw new Error("访客登录状态已失效");
 
-    const { data, error } = await supabaseClient
-      .from("messages")
-      .select("id, sender_id, content, created_at")
-      .eq("conversation_id", currentConversationId)
-      .order("created_at", { ascending: true });
+    const pageSize = 500;
+    const data = [];
 
-    if (error) throw error;
-
-// 判断消息是否发生变化，没变化就不重新渲染
-const messagesKey =
-  currentConversationId + ":" +
-  (data || []).map(msg =>
-    msg.id + ":" + msg.content + ":" + msg.created_at
-  ).join("|");
-
-if (messagesKey === lastRenderedMessagesKey) {
-  return;
-}
-
-lastRenderedMessagesKey = messagesKey;
-
-// 切换会话时才清空消息列表
-if (lastRenderedConversationId !== currentConversationId) {
-  messageList.innerHTML = "";
-  renderedMessageIds.clear();
-  lastRenderedConversationId = currentConversationId;
-  lastRenderedMessagesKey = "";
-}
-
-    if (!data || data.length === 0) {
-      messageList.innerText = "暂无历史消息";
-      return;
-    }
-
-    
-
-for (const msg of data) {
-  // 已经显示过的消息不再重复渲染
-  if (renderedMessageIds.has(msg.id)) {
-    continue;
-  }
-
-  const item = document.createElement("div");
-
-  const mine = msg.sender_id === userData.user.id;
-
-  // 消息外层：控制左右排列
-  item.style.width = "100%";
-  item.style.maxWidth = "100%";
-  item.style.display = "flex";
-  item.style.justifyContent = mine ? "flex-end" : "flex-start";
-  item.style.margin = "14px 0";
-  item.style.padding = "0";
-  item.style.background = "transparent";
-  item.style.border = "none";
-
-  // 消息内容容器
-  const contentBox = document.createElement("div");
-  contentBox.style.maxWidth = "82%";
-  contentBox.style.minWidth = "40px";
-
-  // 发送者名称
-  const label = document.createElement("div");
-  label.textContent = mine ? "我" : "客服";
-  label.style.fontSize = "11px";
-  label.style.color = "#99958c";
-  label.style.marginBottom = "5px";
-  label.style.textAlign = mine ? "right" : "left";
-
-  contentBox.appendChild(label);
-
-  // 消息气泡
-  const bubble = document.createElement("div");
-  bubble.style.padding = "11px 14px";
-  bubble.style.borderRadius = mine
-    ? "16px 16px 4px 16px"
-    : "16px 16px 16px 4px";
-  bubble.style.background = mine ? "#eee5d7" : "#ffffff";
-  bubble.style.color = "#30343a";
-  bubble.style.fontSize = "14px";
-  bubble.style.lineHeight = "1.7";
-  bubble.style.overflowWrap = "anywhere";
-  bubble.style.border = "1px solid rgba(40,40,40,0.04)";
-  bubble.style.boxShadow = "0 2px 8px rgba(30,30,30,0.03)";
-
-  if (msg.content.startsWith("IMAGE:")) {
-    const imagePath = msg.content.slice(6);
-
-    const { data: imageData, error: imageError } =
-      await supabaseClient.storage
-        .from("chat-images")
-        .createSignedUrl(imagePath, 3600);
-
-    if (imageError || !imageData?.signedUrl) {
-      bubble.textContent = "图片暂时无法显示";
+    if (isInitialLoad) {
+      let offset = 0;
+      while (true) {
+        const { data: page, error } = await supabaseClient
+          .from("messages")
+          .select("id, sender_id, content, created_at")
+          .eq("conversation_id", conversationId)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        if (currentConversationId !== conversationId) return;
+        if (page?.length) data.push(...page);
+        if (!page || page.length < pageSize) break;
+        offset += pageSize;
+      }
+    } else if (messageCursor.empty) {
+      const { data: page, error } = await supabaseClient
+        .from("messages")
+        .select("id, sender_id, content, created_at")
+        .eq("conversation_id", conversationId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(pageSize);
+      if (error) throw error;
+      if (page?.length) data.push(...page);
     } else {
-      const link = document.createElement("a");
-      link.href = imageData.signedUrl;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-
-      const img = document.createElement("img");
-      img.src = imageData.signedUrl;
-      img.alt = "聊天图片";
-      img.style.width = "220px";
-img.style.height = "220px";
-img.style.maxWidth = "100%";
-img.style.objectFit = "contain";
-      img.style.borderRadius = "9px";
-      img.style.display = "block";
-
-      link.appendChild(img);
-      bubble.appendChild(link);
+      const cursor = messageCursor;
+      const { data: page, error } = await supabaseClient
+        .from("messages")
+        .select("id, sender_id, content, created_at")
+        .eq("conversation_id", conversationId)
+        .or(`created_at.gt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(pageSize);
+      if (error) throw error;
+      if (page?.length) data.push(...page);
     }
-  } else {
-    bubble.style.whiteSpace = "pre-wrap";
-    bubble.textContent = msg.content;
-  }
 
-  contentBox.appendChild(bubble);
-  item.appendChild(contentBox);
-  messageList.appendChild(item);
-  renderedMessageIds.add(msg.id);
-}
+    if (currentConversationId !== conversationId) return;
+    const loadErrorStatus = document.getElementById("messageLoadError");
+    if (loadErrorStatus) loadErrorStatus.remove();
 
+    if (isInitialLoad) {
+      messageList.innerHTML = "";
+      renderedMessageIds.clear();
+      lastRenderedConversationId = conversationId;
+      if (!data.length) {
+        messageList.innerText = "暂无历史消息";
+        messageCursor = { empty: true };
+        return;
+      }
+    }
 
+    for (const msg of data) {
+      if (renderedMessageIds.has(msg.id)) continue;
+      const item = document.createElement("div");
+      const mine = msg.sender_id === userData.user.id;
+      item.style.cssText =
+        "width:100%;max-width:100%;display:flex;justify-content:" +
+        (mine ? "flex-end" : "flex-start") +
+        ";margin:14px 0;padding:0;background:transparent;border:none;";
 
-    // 最新消息如果是自己发送的，自动滚动到底部
-const latestMessage = data[data.length - 1];
-const latestMessageIsMine =
-  latestMessage.sender_id === userData.user.id;
+      const contentBox = document.createElement("div");
+      contentBox.style.maxWidth = "82%";
+      contentBox.style.minWidth = "40px";
 
-// 新消息到达后，自己发送的消息始终定位到底部
-if (wasNearBottom || latestMessageIsMine) {
-  requestAnimationFrame(() => {
-    messageList.scrollTo({
-      top: messageList.scrollHeight,
-      behavior: "auto"
-    });
-  });
-}
+      const label = document.createElement("div");
+      label.textContent = mine ? "我" : "客服";
+      label.style.cssText =
+        "font-size:11px;color:#99958c;margin-bottom:5px;text-align:" +
+        (mine ? "right" : "left");
+      contentBox.appendChild(label);
 
+      const bubble = document.createElement("div");
+      bubble.style.cssText =
+        "padding:11px 14px;border-radius:" +
+        (mine ? "16px 16px 4px 16px" : "16px 16px 16px 4px") +
+        ";background:" + (mine ? "#eee5d7" : "#ffffff") +
+        ";color:#30343a;font-size:14px;line-height:1.7;overflow-wrap:anywhere;" +
+        "border:1px solid rgba(40,40,40,0.04);box-shadow:0 2px 8px rgba(30,30,30,0.03);";
+
+      if (msg.content.startsWith("IMAGE:")) {
+        const imagePath = msg.content.slice(6);
+        const { data: imageData, error: imageError } = await supabaseClient.storage
+          .from("chat-images")
+          .createSignedUrl(imagePath, 3600);
+        if (currentConversationId !== conversationId) return;
+
+        if (imageError || !imageData?.signedUrl) {
+          bubble.textContent = "图片暂时无法显示";
+        } else {
+          const link = document.createElement("a");
+          link.href = imageData.signedUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          const img = document.createElement("img");
+          img.src = imageData.signedUrl;
+          img.alt = "聊天图片";
+          img.style.cssText =
+            "width:220px;height:220px;max-width:100%;object-fit:contain;border-radius:9px;display:block;";
+          link.appendChild(img);
+          bubble.appendChild(link);
+        }
+      } else {
+        bubble.style.whiteSpace = "pre-wrap";
+        bubble.textContent = msg.content;
+      }
+
+      contentBox.appendChild(bubble);
+      item.appendChild(contentBox);
+      messageList.appendChild(item);
+      renderedMessageIds.add(msg.id);
+    }
+
+    if (data.length) {
+      const newest = data[data.length - 1];
+      messageCursor = { created_at: newest.created_at, id: newest.id };
+      if (messageList.firstChild?.textContent === "暂无历史消息") {
+        messageList.firstChild.remove();
+      }
+      if (wasNearBottom) {
+        requestAnimationFrame(() => {
+          messageList.scrollTo({ top: messageList.scrollHeight, behavior: "auto" });
+        });
+      }
+    }
   } catch (error) {
-    console.error("消息刷新失败：", error);
+    console.error("消息增量同步失败：", error);
+    if (currentConversationId === conversationId) {
+      let status = document.getElementById("messageLoadError");
+      if (!status) {
+        status = document.createElement("div");
+        status.id = "messageLoadError";
+        status.style.cssText =
+          "padding:8px 10px;margin:6px 0;border-radius:8px;background:#fff4e8;color:#8a5a20;font-size:12px;text-align:center;";
+        messageList.prepend(status);
+      }
+      status.textContent = "连接暂时异常，正在自动重试；已有聊天记录仍保留。";
+    }
   } finally {
     isLoadingMessages = false;
+    if (messageRefreshQueued) {
+      messageRefreshQueued = false;
+      if (currentConversationId) void loadMessages();
+    }
   }
 }
   
