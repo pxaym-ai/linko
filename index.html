@@ -826,8 +826,18 @@ async function startConversation(agentId, agentNickname, inviteCode) {
     }, 15000);
 
   } catch (error) {
-    agentList.innerText =
-      "暂时无法创建会话，请稍后重试。";
+    console.error("Visitor conversation start failed:", error);
+    agentList.innerHTML = "";
+    const message = document.createElement("div");
+    message.textContent = "暂时无法创建会话，请检查网络后重试。";
+    message.style.cssText = "padding:10px 0;color:#8a5a20;font-size:13px;";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = "重试连接";
+    retry.addEventListener("click", () => {
+      void startConversation(agentId, agentNickname, inviteCode);
+    });
+    agentList.append(message, retry);
   }
 }
 function getChatErrorMessage(error) {
