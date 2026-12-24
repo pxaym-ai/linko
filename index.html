@@ -736,16 +736,35 @@ async function loadAgents() {
   card.type = "button";
   card.className = "agent-card";
 
-  card.innerHTML = `
-    <span class="agent-card-left">
-      <span class="agent-avatar">客服</span>
-      <span class="agent-info">
-        <span class="agent-name">${agent.nickname}</span>
-        <span class="agent-status">在线 · 为您提供服务</span>
-      </span>
-    </span>
-    <span class="agent-arrow">›</span>
-  `;
+  const left = document.createElement("span");
+  left.className = "agent-card-left";
+
+  const avatar = document.createElement("span");
+  avatar.className = "agent-avatar";
+  avatar.textContent = "客服";
+
+  const info = document.createElement("span");
+  info.className = "agent-info";
+
+  const name = document.createElement("span");
+  name.className = "agent-name";
+  name.textContent = agent.nickname ?? "客服";
+
+  const status = document.createElement("span");
+  status.className = "agent-status";
+  status.textContent = "在线 · 为您提供服务";
+
+  info.appendChild(name);
+  info.appendChild(status);
+  left.appendChild(avatar);
+  left.appendChild(info);
+
+  const arrow = document.createElement("span");
+  arrow.className = "agent-arrow";
+  arrow.textContent = "›";
+
+  card.appendChild(left);
+  card.appendChild(arrow);
 
   card.addEventListener("click", function() {
     startConversation(agent.agent_id, agent.nickname);
@@ -763,6 +782,7 @@ async function loadAgents() {
     let messageRealtimeChannel = null;
 let messageRefreshTimer = null;
 let isLoadingMessages = false;
+let messageRefreshQueued = false;
 
 async function startConversation(agentId, agentNickname) {
   const agentArea = document.getElementById("agentArea");
@@ -808,9 +828,6 @@ async function startConversation(agentId, agentNickname) {
       "创建会话失败：" + error.message;
   }
 }
-    document.getElementById("sendButton")
-  .addEventListener("click", sendMessage);
-
     async function sendMessage() {
   const input = document.getElementById("messageInput");
   const messageList = document.getElementById("messageList");
@@ -988,8 +1005,13 @@ let renderedMessageIds = new Set();
     async function loadMessages() {
   const messageList = document.getElementById("messageList");
 
-  if (!currentConversationId || isLoadingMessages) return;
+  if (!currentConversationId) return;
+  if (isLoadingMessages) {
+    messageRefreshQueued = true;
+    return;
+  }
 
+  const conversationId = currentConversationId;
   isLoadingMessages = true;
 
   // 记录刷新前的滚动位置
@@ -1007,14 +1029,15 @@ const wasNearBottom =
     const { data, error } = await supabaseClient
       .from("messages")
       .select("id, sender_id, content, created_at")
-      .eq("conversation_id", currentConversationId)
+      .eq("conversation_id", conversationId)
       .order("created_at", { ascending: true });
 
     if (error) throw error;
+    if (currentConversationId !== conversationId) return;
 
 // 判断消息是否发生变化，没变化就不重新渲染
 const messagesKey =
-  currentConversationId + ":" +
+  conversationId + ":" +
   (data || []).map(msg =>
     msg.id + ":" + msg.content + ":" + msg.created_at
   ).join("|");
@@ -1150,6 +1173,12 @@ if (wasNearBottom || latestMessageIsMine) {
     console.error("消息刷新失败：", error);
   } finally {
     isLoadingMessages = false;
+    if (messageRefreshQueued) {
+      messageRefreshQueued = false;
+      if (currentConversationId) {
+        void loadMessages();
+      }
+    }
   }
 }
   
