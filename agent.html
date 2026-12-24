@@ -167,6 +167,7 @@
     }
     .msg-row {
   display: flex;
+  align-items: flex-start;
   margin: 12px 0;
   width: 100%;
   min-width: 0;
@@ -175,14 +176,22 @@
 .msg-row.mine {
   justify-content: flex-end;
 }
-    .msg-row.mine {
-  justify-content: flex-end;
+
+/* Constrain the message wrapper, not the text's intrinsic width.
+   This keeps short messages such as "123" on one line while allowing
+   long messages to wrap within a predictable bubble width. */
+.msg-row > div {
+  width: fit-content;
+  max-width: min(75%, 520px);
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .bubble {
-  display: inline-block;
-  width: fit-content;
-  max-width: min(75%, 520px);
+  display: block;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
   min-width: 40px;
   padding: 10px 13px;
   border-radius: 12px;
@@ -190,9 +199,9 @@
   border: 1px solid #e8edf3;
   font-size: 14px;
   line-height: 1.55;
-  overflow-wrap: break-word;
-  word-break: normal;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
     .mine .bubble {
       background: #2869d8;
@@ -253,7 +262,8 @@
       .visitor-id { font-size: 10px; }
       .conversation-time { font-size: 10px; }
       #messages { padding: 12px; }
-      .bubble { max-width: 88%; font-size: 13px; }
+      .msg-row > div { max-width: 88%; }
+      .bubble { max-width: 100%; font-size: 13px; }
       .composer { padding: 9px; gap: 6px; }
       .send-btn { padding: 0 13px; }
       .topbar { padding: 0 12px; }
