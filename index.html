@@ -749,7 +749,7 @@ async function loadAgents(inviteCode) {
 
   const name = document.createElement("span");
   name.className = "agent-name";
-  name.textContent = agent.nickname ?? "客服";
+  name.textContent = agent.nickname?.trim() || "在线客服";
 
   const status = document.createElement("span");
   status.className = "agent-status";
