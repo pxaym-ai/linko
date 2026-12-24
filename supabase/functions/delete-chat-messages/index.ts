@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const authHeader = req.headers.get("Authorization");
-  const bearer = authHeader?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const bearer = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!bearer) return json({ error: "Authentication required" }, 401);
 
   const userClient = createClient(url, publishableKey, {
@@ -117,7 +117,7 @@ Deno.serve(async (req: Request) => {
           && path!.startsWith(prefix)
           && !path!.includes("..")
           && path!.indexOf("/", prefix.length) === -1
-          && /\\.(?:jpg|jpeg|png|webp|gif)$/i.test(path!)))];
+          && /\.(?:jpg|jpeg|png|webp|gif)$/i.test(path!)))];
 
       for (let i = 0; i < imagePaths.length; i += 100) {
         const batch = imagePaths.slice(i, i + 100);
