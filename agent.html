@@ -657,6 +657,8 @@ async function loadMessages(conversationId) {
     }
 
     if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
+    const loadErrorStatus = $("messageLoadError");
+    if (loadErrorStatus) loadErrorStatus.remove();
     
     const messagesKey =
   conversationId + ":" +
@@ -733,8 +735,16 @@ lastRenderedMessagesKey = messagesKey;
 
   } catch (error) {
     if (requestId === messageLoadRequestId && conversationId === currentConversationId) {
-      messageBox.innerHTML =
-        '<div class="empty">读取聊天记录失败：' + escapeHTML(error.message) + '</div>';
+      console.error("客服消息加载失败：", error);
+      let status = $("messageLoadError");
+      if (!status) {
+        status = document.createElement("div");
+        status.id = "messageLoadError";
+        status.className = "empty";
+        status.style.color = "#9a642b";
+        messageBox.prepend(status);
+      }
+      status.textContent = "连接暂时异常，正在自动重试；已有聊天记录仍保留。";
     }
   }
 }
