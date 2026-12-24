@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const authHeader = req.headers.get("Authorization");
-  const bearer = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const bearer = authHeader?.match(/^Bearer\\s+(.+)$/i)?.[1];
   if (!bearer) return json({ error: "Authentication required" }, 401);
 
   const userClient = createClient(url, publishableKey, {
@@ -73,41 +73,88 @@ Deno.serve(async (req: Request) => {
   if (membershipError) return json({ error: "Unable to verify agent access" }, 500);
   if (!membership) return json({ error: "Active agent membership required" }, 403);
 
-  const { data: messages, error: messagesError } = await admin
-    .from("messages")
-    .select("id, content")
-    .eq("conversation_id", conversationId);
-  if (messagesError) return json({ error: "Unable to load chat messages" }, 500);
+  // Claim the conversation row. The database triggers take conflicting row
+  // locks for message inserts and image uploads, so this waits for in-flight
+  // writes and prevents new ones until cleanup completes.
+  const { data: claimed, error: claimError } = await admin
+    .from("conversations")
+    .update({ deleting_at: new Date().toISOString() })
+    .eq("id", conversationId)
+    .is("deleting_at", null)
+    .select("id")
+    .maybeSingle();
+  if (claimError) return json({ error: "Unable to start chat deletion" }, 500);
+  if (!claimed) return json({ error: "Chat deletion is already in progress. Please retry shortly." }, 409);
 
-  const prefix = conversationId + "/";
-  const imagePaths = (messages ?? [])
-    .map((message) => typeof message.content === "string" && message.content.startsWith("IMAGE:")
-      ? message.content.slice(6)
-      : null)
-    .filter((path): path is string => Boolean(path)
-      && path!.startsWith(prefix)
-      && !path!.includes("..")
-      && path!.indexOf("/", prefix.length) === -1
-      && /\.(?:jpg|jpeg|png|webp|gif)$/i.test(path!));
+  let deletedImages = 0;
+  let lastId: string | null = null;
+  const pageSize = 500;
+  try {
+    // Keyset pagination avoids PostgREST's default row cap and remains stable
+    // because the deletion lease blocks new message inserts.
+    while (true) {
+      let query = admin
+        .from("messages")
+        .select("id, content")
+        .eq("conversation_id", conversationId)
+        .order("id", { ascending: true })
+        .limit(pageSize);
+      if (lastId) query = query.gt("id", lastId);
 
-  // Delete Storage objects first. If Storage reports an error, keep the message
-  // rows so the operation can be retried instead of silently orphaning files.
-  for (let i = 0; i < imagePaths.length; i += 100) {
-    const batch = imagePaths.slice(i, i + 100);
-    const { error } = await admin.storage.from("chat-images").remove(batch);
-    if (error) return json({ error: "Image cleanup failed; chat messages were not deleted. Please retry." }, 502);
+      const { data: page, error: pageError } = await query;
+      if (pageError) {
+        await admin.from("conversations").update({ deleting_at: null }).eq("id", conversationId);
+        return json({ error: "Unable to load chat messages; please retry." }, 500);
+      }
+      if (!page?.length) break;
+
+      const prefix = conversationId + "/";
+      const imagePaths = [...new Set(page
+        .map((message) => typeof message.content === "string" && message.content.startsWith("IMAGE:")
+          ? message.content.slice(6)
+          : null)
+        .filter((path): path is string => Boolean(path)
+          && path!.startsWith(prefix)
+          && !path!.includes("..")
+          && path!.indexOf("/", prefix.length) === -1
+          && /\\.(?:jpg|jpeg|png|webp|gif)$/i.test(path!)))];
+
+      for (let i = 0; i < imagePaths.length; i += 100) {
+        const batch = imagePaths.slice(i, i + 100);
+        const { error } = await admin.storage.from("chat-images").remove(batch);
+        if (error) {
+          await admin.from("conversations").update({ deleting_at: null }).eq("id", conversationId);
+          return json({ error: "Image cleanup failed; chat messages were not deleted. Please retry." }, 502);
+        }
+        deletedImages += batch.length;
+      }
+
+      lastId = page[page.length - 1].id;
+      if (page.length < pageSize) break;
+    }
+
+    const { count: deletedMessages, error: deleteError } = await admin
+      .from("messages")
+      .delete({ count: "exact" })
+      .eq("conversation_id", conversationId);
+    if (deleteError) {
+      await admin.from("conversations").update({ deleting_at: null }).eq("id", conversationId);
+      return json({ error: "Images were cleaned but message deletion failed; please retry." }, 500);
+    }
+
+    const { error: releaseError } = await admin
+      .from("conversations")
+      .update({ deleting_at: null })
+      .eq("id", conversationId);
+    if (releaseError) return json({ error: "Chat was cleared, but its write lock could not be released. Contact support." }, 500);
+
+    return json({
+      success: true,
+      deletedMessages: deletedMessages ?? 0,
+      deletedImages,
+    });
+  } catch {
+    await admin.from("conversations").update({ deleting_at: null }).eq("id", conversationId);
+    return json({ error: "Chat deletion failed; please retry." }, 500);
   }
-
-  const { data: deletedRows, error: deleteError } = await admin
-    .from("messages")
-    .delete()
-    .eq("conversation_id", conversationId)
-    .select("id");
-  if (deleteError) return json({ error: "Images were cleaned but message deletion failed; please retry." }, 500);
-
-  return json({
-    success: true,
-    deletedMessages: deletedRows?.length ?? 0,
-    deletedImages: imagePaths.length,
-  });
 });
