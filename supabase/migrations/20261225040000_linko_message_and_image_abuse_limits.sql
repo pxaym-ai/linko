@@ -70,10 +70,9 @@ BEFORE INSERT ON public.messages
 FOR EACH ROW
 EXECUTE FUNCTION private.enforce_message_send_limit();
 
--- Storage upload policy: only conversation participants may upload, with a
--- serialized cap of 5 newly stored chat images per user in any rolling 5 minutes.
--- Existing objects are counted, so a rejected request does not need a separate
--- transaction to persist a failed-attempt counter.
+-- Successful uploads are counted in a private ledger, so deleting an object
+-- cannot be used to evade the upload quota. The Storage INSERT and ledger update
+-- commit together; rejected RLS checks roll back their attempted increment.
 CREATE TABLE IF NOT EXISTS private.image_upload_limits (
   user_id uuid PRIMARY KEY,
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
@@ -99,21 +98,7 @@ BEGIN
   END IF;
 
   v_conversation_text := pg_catalog.split_part(p_name, '/', 1);
-  IF v_conversation_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
-REVOKE ALL ON FUNCTION private.can_upload_chat_image(text) FROM PUBLIC, anon;
-GRANT USAGE ON SCHEMA private TO authenticated;
-GRANT EXECUTE ON FUNCTION private.can_upload_chat_image(text) TO authenticated;
-
-DROP POLICY IF EXISTS chat_images_upload ON storage.objects;
-CREATE POLICY chat_images_upload
-ON storage.objects
-FOR INSERT
-TO authenticated
-WITH CHECK (
-  bucket_id = 'chat-images'
-  AND private.can_upload_chat_image(name)
-);
-
+  IF v_conversation_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
      OR pg_catalog.array_length(storage.foldername(p_name), 1) <> 1 THEN
     RETURN false;
   END IF;
