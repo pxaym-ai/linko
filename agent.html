@@ -708,8 +708,9 @@ $("deleteChatBtn").addEventListener("click", async () => {
     return;
   }
 
+  const conversationId = currentConversationId;
   const confirmed = confirm(
-    "确定删除这个访客的全部聊天记录吗？\n\n删除后，访客和客服双方都将无法查看这些消息，且无法恢复。"
+    "确定删除这个访客的全部聊天记录吗？\n\n关联图片也会一并清理。删除后，访客和客服双方都无法恢复这些消息。"
   );
 
   if (!confirmed) return;
@@ -717,21 +718,23 @@ $("deleteChatBtn").addEventListener("click", async () => {
   $("deleteChatBtn").disabled = true;
 
   try {
-    const { error } = await supabaseClient
-      .from("messages")
-      .delete()
-      .eq("conversation_id", currentConversationId);
+    const { data, error } = await supabaseClient.functions.invoke(
+      "delete-chat-messages",
+      { body: { conversationId } }
+    );
 
     if (error) throw error;
+    if (!data?.success) throw new Error(data?.error || "删除未完成");
 
-    $("messages").innerHTML =
-      '<div class="empty">聊天记录已删除，可以继续发送新消息。</div>';
+    if (currentConversationId === conversationId) {
+      $("messages").innerHTML =
+        '<div class="empty">聊天记录已删除，可以继续发送新消息。</div>';
+    }
 
     await loadConversations();
-
-    alert("聊天记录已删除");
+    alert(`聊天记录已删除（${data.deletedMessages} 条消息，${data.deletedImages} 张图片）`);
   } catch (error) {
-    alert("删除失败：" + error.message);
+    alert("删除失败：" + (error.message || "请稍后重试"));
   } finally {
     $("deleteChatBtn").disabled = false;
   }
