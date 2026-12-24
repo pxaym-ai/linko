@@ -451,7 +451,7 @@ async function enterWorkspace(user) {
     if (currentConversationId) {
       await loadMessages(currentConversationId);
     }
-  }, 4000);
+  }, 15000);
 }
 
 
@@ -637,15 +637,26 @@ async function loadMessages(conversationId) {
     messageBox.scrollHeight - messageBox.scrollTop - messageBox.clientHeight < 100;
 
   try {
-    const { data, error } = await supabaseClient
-      .from("messages")
-      .select("id, conversation_id, sender_id, content, created_at")
-      .eq("conversation_id", conversationId)
-      .order("created_at", { ascending: true });
+    const data = [];
+    const pageSize = 500;
+    let offset = 0;
+    while (true) {
+      const { data: page, error } = await supabaseClient
+        .from("messages")
+        .select("id, conversation_id, sender_id, content, created_at")
+        .eq("conversation_id", conversationId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(offset, offset + pageSize - 1);
+
+      if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
+      if (error) throw error;
+      if (page?.length) data.push(...page);
+      if (!page || page.length < pageSize) break;
+      offset += pageSize;
+    }
 
     if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
-
-    if (error) throw error;
     
     const messagesKey =
   conversationId + ":" +
