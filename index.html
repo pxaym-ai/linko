@@ -702,7 +702,7 @@ document.getElementById("verifyButton").addEventListener("click", async function
     }
 
   } catch (error) {
-    inviteResult.innerText = "验证失败：" + error.message;
+    inviteResult.innerText = "暂时无法验证邀请码，请稍后重试。";
 
   } finally {
     verifyButton.disabled = false;
@@ -768,7 +768,7 @@ async function loadAgents(inviteCode) {
   card.appendChild(arrow);
 
   card.addEventListener("click", function() {
-    startConversation(agent.agent_id, agent.nickname);
+    startConversation(agent.agent_id, agent.nickname, inviteCode);
   });
 
   agentList.appendChild(card);
@@ -776,7 +776,7 @@ async function loadAgents(inviteCode) {
 
 
   } catch (error) {
-    agentList.innerText = "客服列表加载失败：" + error.message;
+    agentList.innerText = "客服列表暂时无法加载，请稍后重试。";
   }
 }
     let currentConversationId = null;
@@ -785,7 +785,7 @@ let messageRefreshTimer = null;
 let isLoadingMessages = false;
 let messageRefreshQueued = false;
 
-async function startConversation(agentId, agentNickname) {
+async function startConversation(agentId, agentNickname, inviteCode) {
   const agentArea = document.getElementById("agentArea");
   const chatArea = document.getElementById("chatArea");
   const agentList = document.getElementById("agentList");
@@ -796,7 +796,7 @@ async function startConversation(agentId, agentNickname) {
     const { data, error } = await supabaseClient.rpc(
       "start_guest_conversation",
       {
-        p_code: "ACE888",
+        p_code: inviteCode,
         p_agent_id: agentId
       }
     );
@@ -827,7 +827,7 @@ async function startConversation(agentId, agentNickname) {
 
   } catch (error) {
     agentList.innerText =
-      "创建会话失败：" + error.message;
+      "暂时无法创建会话，请稍后重试。";
   }
 }
     async function sendMessage() {
