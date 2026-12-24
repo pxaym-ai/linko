@@ -802,6 +802,7 @@ async function startConversation(agentId, agentNickname) {
     );
 
     if (error) throw error;
+    if (!data) throw new Error("邀请码无效或请求过于频繁，请稍后重试。");
 
     currentConversationId = data;
     subscribeToMessages();
