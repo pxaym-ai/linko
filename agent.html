@@ -670,6 +670,17 @@ async function loadMessages(conversationId) {
         if (!page || page.length < pageSize) break;
         offset += pageSize;
       }
+    } else if (agentMessageCursor.empty) {
+      const { data: page, error } = await supabaseClient
+        .from("messages")
+        .select("id, conversation_id, sender_id, content, created_at")
+        .eq("conversation_id", conversationId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(pageSize);
+      if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
+      if (error) throw error;
+      if (page?.length) data.push(...page);
     } else {
       const cursor = agentMessageCursor;
       const { data: page, error } = await supabaseClient
@@ -693,7 +704,7 @@ async function loadMessages(conversationId) {
       messageBox.innerHTML = "";
       if (!data.length) {
         messageBox.innerHTML = '<div class="empty">暂无聊天记录，可以发送第一条消息。</div>';
-        agentMessageCursor = { conversationId, created_at: null, id: null };
+        agentMessageCursor = { conversationId, empty: true };
         return;
       }
     }
