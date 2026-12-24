@@ -99,7 +99,7 @@ BEGIN
 
   v_conversation_text := pg_catalog.split_part(p_name, '/', 1);
   IF v_conversation_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
-     OR pg_catalog.coalesce(pg_catalog.array_length(storage.foldername(p_name), 1), 0) <> 1 THEN
+     OR COALESCE(pg_catalog.array_length(storage.foldername(p_name), 1), 0) <> 1 THEN
     RETURN false;
   END IF;
   v_conversation_id := v_conversation_text::uuid;
