@@ -820,10 +820,10 @@ async function startConversation(agentId, agentNickname, inviteCode) {
       clearInterval(messageRefreshTimer);
     }
 
-    // 每3秒自动读取一次最新消息
+    // Realtime 负责即时通知；较低频率的轮询用于网络断线后的恢复。
     messageRefreshTimer = setInterval(function() {
-      loadMessages();
-    }, 3000);
+      void loadMessages();
+    }, 15000);
 
   } catch (error) {
     agentList.innerText =
@@ -1056,13 +1056,23 @@ const wasNearBottom =
 
     if (userError) throw userError;
 
-    const { data, error } = await supabaseClient
-      .from("messages")
-      .select("id, sender_id, content, created_at")
-      .eq("conversation_id", conversationId)
-      .order("created_at", { ascending: true });
+    const data = [];
+    const pageSize = 500;
+    let offset = 0;
+    while (true) {
+      const { data: page, error } = await supabaseClient
+        .from("messages")
+        .select("id, sender_id, content, created_at")
+        .eq("conversation_id", conversationId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(offset, offset + pageSize - 1);
 
-    if (error) throw error;
+      if (error) throw error;
+      if (page?.length) data.push(...page);
+      if (!page || page.length < pageSize) break;
+      offset += pageSize;
+    }
     if (currentConversationId !== conversationId) return;
 
 // 判断消息是否发生变化，没变化就不重新渲染
