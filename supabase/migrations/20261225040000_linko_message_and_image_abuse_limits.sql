@@ -99,7 +99,7 @@ BEGIN
 
   v_conversation_text := pg_catalog.split_part(p_name, '/', 1);
   IF v_conversation_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
-     OR pg_catalog.array_length(storage.foldername(p_name), 1) <> 1 THEN
+     OR pg_catalog.coalesce(pg_catalog.array_length(storage.foldername(p_name), 1), 0) <> 1 THEN
     RETURN false;
   END IF;
   v_conversation_id := v_conversation_text::uuid;
@@ -108,7 +108,20 @@ BEGIN
     SELECT 1
     FROM public.conversations AS c
     WHERE c.id = v_conversation_id
-      AND (c.user_id = v_user_id OR c.agent_id = v_user_id)
+      AND (
+        c.user_id = v_user_id
+        OR (
+          c.agent_id = v_user_id
+          AND EXISTS (
+            SELECT 1
+            FROM public.organization_members AS m
+            WHERE m.organization_id = c.organization_id
+              AND m.user_id = v_user_id
+              AND m.role = 'agent'
+              AND m.status = 'active'
+          )
+        )
+      )
   ) THEN
     RETURN false;
   END IF;
