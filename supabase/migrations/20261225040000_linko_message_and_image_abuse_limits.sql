@@ -74,6 +74,14 @@ EXECUTE FUNCTION private.enforce_message_send_limit();
 -- serialized cap of 5 newly stored chat images per user in any rolling 5 minutes.
 -- Existing objects are counted, so a rejected request does not need a separate
 -- transaction to persist a failed-attempt counter.
+CREATE TABLE IF NOT EXISTS private.image_upload_limits (
+  user_id uuid PRIMARY KEY,
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  window_started_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON TABLE private.image_upload_limits FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION private.can_upload_chat_image(p_name text)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -84,14 +92,28 @@ DECLARE
   v_user_id uuid := auth.uid();
   v_conversation_text text;
   v_conversation_id uuid;
-  v_recent_uploads bigint;
+  v_attempts integer;
 BEGIN
   IF v_user_id IS NULL OR p_name IS NULL OR pg_catalog.strpos(p_name, '..') > 0 THEN
     RETURN false;
   END IF;
 
   v_conversation_text := pg_catalog.split_part(p_name, '/', 1);
-  IF v_conversation_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+  IF v_conversation_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+REVOKE ALL ON FUNCTION private.can_upload_chat_image(text) FROM PUBLIC, anon;
+GRANT USAGE ON SCHEMA private TO authenticated;
+GRANT EXECUTE ON FUNCTION private.can_upload_chat_image(text) TO authenticated;
+
+DROP POLICY IF EXISTS chat_images_upload ON storage.objects;
+CREATE POLICY chat_images_upload
+ON storage.objects
+FOR INSERT
+TO authenticated
+WITH CHECK (
+  bucket_id = 'chat-images'
+  AND private.can_upload_chat_image(name)
+);
+
      OR pg_catalog.array_length(storage.foldername(p_name), 1) <> 1 THEN
     RETURN false;
   END IF;
@@ -110,13 +132,21 @@ BEGIN
     pg_catalog.hashtextextended(v_user_id::text, 20261226)
   );
 
-  SELECT pg_catalog.count(*) INTO v_recent_uploads
-  FROM storage.objects AS o
-  WHERE o.bucket_id = 'chat-images'
-    AND (o.owner_id = v_user_id::text OR o.owner = v_user_id)
-    AND o.created_at > pg_catalog.now() - interval '5 minutes';
+  INSERT INTO private.image_upload_limits(user_id, attempts, window_started_at, updated_at)
+  VALUES (v_user_id, 1, pg_catalog.now(), pg_catalog.now())
+  ON CONFLICT (user_id) DO UPDATE
+  SET attempts = CASE
+        WHEN private.image_upload_limits.window_started_at <= pg_catalog.now() - interval '5 minutes' THEN 1
+        ELSE private.image_upload_limits.attempts + 1
+      END,
+      window_started_at = CASE
+        WHEN private.image_upload_limits.window_started_at <= pg_catalog.now() - interval '5 minutes' THEN pg_catalog.now()
+        ELSE private.image_upload_limits.window_started_at
+      END,
+      updated_at = pg_catalog.now()
+  RETURNING attempts INTO v_attempts;
 
-  RETURN v_recent_uploads < 5;
+  RETURN v_attempts <= 5;
 END;
 $function$;
 
