@@ -357,7 +357,7 @@ let currentUser = null;
 let currentConversationId = null;
 let conversations = [];
 let refreshTimer = null;
-let loadingMessages = false;
+let messageLoadRequestId = 0;
   let messageRealtimeChannel = null;
   let lastRenderedMessagesKey = "";
 
@@ -593,8 +593,8 @@ await loadMessages(conversationId);
     .subscribe();
 }
 async function loadMessages(conversationId) {
-  if (loadingMessages || !currentUser) return;
-  loadingMessages = true;
+  if (!currentUser) return;
+  const requestId = ++messageLoadRequestId;
 
   const messageBox = $("messages");
   const wasNearBottom =
@@ -607,7 +607,7 @@ async function loadMessages(conversationId) {
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: true });
 
-    if (conversationId !== currentConversationId) return;
+    if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
 
     if (error) throw error;
     
@@ -643,6 +643,8 @@ lastRenderedMessagesKey = messagesKey;
             .from("chat-images")
             .createSignedUrl(imagePath, 3600);
 
+        if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
+
         if (imageError || !imageData?.signedUrl) {
           contentHTML = '<div class="bubble">图片暂时无法显示</div>';
         } else {
@@ -674,7 +676,7 @@ lastRenderedMessagesKey = messagesKey;
       `);
     }
 
-    if (conversationId !== currentConversationId) return;
+    if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
 
     messageBox.innerHTML = rows.join("");
 
@@ -683,10 +685,10 @@ lastRenderedMessagesKey = messagesKey;
     }
 
   } catch (error) {
-    messageBox.innerHTML =
-      '<div class="empty">读取聊天记录失败：' + escapeHTML(error.message) + '</div>';
-  } finally {
-    loadingMessages = false;
+    if (requestId === messageLoadRequestId && conversationId === currentConversationId) {
+      messageBox.innerHTML =
+        '<div class="empty">读取聊天记录失败：' + escapeHTML(error.message) + '</div>';
+    }
   }
 }
 
@@ -884,6 +886,9 @@ $("imageInput").addEventListener("change", async event => {
     return;
   }
 
+  const targetConversationId = currentConversationId;
+  const targetUserId = currentUser.id;
+
   $("imageButton").disabled = true;
 
   let imagePath = null;
@@ -897,7 +902,7 @@ $("imageInput").addEventListener("change", async event => {
     }[file.type];
 
     imagePath =
-      currentConversationId + "/" + crypto.randomUUID() + "." + extension;
+      targetConversationId + "/" + crypto.randomUUID() + "." + extension;
 
     const { error: uploadError } = await supabaseClient
       .storage
@@ -912,14 +917,16 @@ $("imageInput").addEventListener("change", async event => {
     const { error: insertError } = await supabaseClient
       .from("messages")
       .insert({
-        conversation_id: currentConversationId,
-        sender_id: currentUser.id,
+        conversation_id: targetConversationId,
+        sender_id: targetUserId,
         content: "IMAGE:" + imagePath
       });
 
     if (insertError) throw insertError;
 
-    await loadMessages(currentConversationId);
+    if (currentConversationId === targetConversationId) {
+      await loadMessages(targetConversationId);
+    }
     await loadConversations();
     alert("图片发送成功");
 
@@ -943,6 +950,12 @@ $("imageInput").addEventListener("change", async event => {
 $("logoutBtn").addEventListener("click", async () => {
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = null;
+
+  messageLoadRequestId++;
+  if (messageRealtimeChannel) {
+    await supabaseClient.removeChannel(messageRealtimeChannel);
+    messageRealtimeChannel = null;
+  }
 
   await supabaseClient.auth.signOut();
 
