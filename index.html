@@ -1074,6 +1074,8 @@ const wasNearBottom =
       offset += pageSize;
     }
     if (currentConversationId !== conversationId) return;
+    const loadErrorStatus = document.getElementById("messageLoadError");
+    if (loadErrorStatus) loadErrorStatus.remove();
 
 // 判断消息是否发生变化，没变化就不重新渲染
 const messagesKey =
@@ -1211,6 +1213,16 @@ if (wasNearBottom || latestMessageIsMine) {
 
   } catch (error) {
     console.error("消息刷新失败：", error);
+    if (currentConversationId === conversationId) {
+      let status = document.getElementById("messageLoadError");
+      if (!status) {
+        status = document.createElement("div");
+        status.id = "messageLoadError";
+        status.style.cssText = "padding:8px 10px;margin:6px 0;border-radius:8px;background:#fff4e8;color:#8a5a20;font-size:12px;text-align:center;";
+        messageList.prepend(status);
+      }
+      status.textContent = "连接暂时异常，正在自动重试；已有聊天记录仍保留。";
+    }
   } finally {
     isLoadingMessages = false;
     if (messageRefreshQueued) {
