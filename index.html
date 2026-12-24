@@ -830,6 +830,23 @@ async function startConversation(agentId, agentNickname, inviteCode) {
       "暂时无法创建会话，请稍后重试。";
   }
 }
+function getChatErrorMessage(error) {
+  const message = String(error && error.message || "");
+  if (message.includes("LINKO_MESSAGE_RATE_LIMIT")) {
+    return "发送过于频繁，请稍后再试。";
+  }
+  if (message.includes("LINKO_MESSAGE_TOO_LONG")) {
+    return "消息不能超过 4000 个字符。";
+  }
+  if (message.includes("LINKO_MESSAGE_EMPTY")) {
+    return "请输入消息内容。";
+  }
+  if (message.includes("row-level security") || message.includes("policy")) {
+    return "当前操作暂不可用，请确认会话状态后重试。";
+  }
+  return "发送失败，请稍后重试。";
+}
+
     async function sendMessage() {
   const input = document.getElementById("messageInput");
   const messageList = document.getElementById("messageList");
@@ -876,7 +893,8 @@ async function startConversation(agentId, agentNickname, inviteCode) {
     }
 
   } catch (error) {
-    alert("发送失败：" + error.message);
+    console.error("Visitor message send failed:", error);
+    alert("发送失败：" + getChatErrorMessage(error));
   } finally {
     sendButton.disabled = false;
   }
@@ -971,7 +989,8 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
         .remove([imagePath]);
     }
 
-    alert("图片发送失败：" + error.message);
+    console.error("Visitor image send failed:", error);
+    alert("图片发送失败：" + getChatErrorMessage(error));
 
   } finally {
     imageButton.disabled = false;
