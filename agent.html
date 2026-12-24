@@ -373,6 +373,8 @@ let conversationOpenRequestId = 0;
   let lastRenderedMessagesKey = "";
 let agentMessageCursor = null;
 let renderedAgentMessageIds = new Set();
+let conversationLoadRequestId = 0;
+let unreadCountsByConversation = {};
 
 const $ = id => document.getElementById(id);
 
@@ -459,111 +461,138 @@ async function enterWorkspace(user) {
 
 async function loadConversations() {
   if (!currentUser) return;
+  const requestId = ++conversationLoadRequestId;
+  const agentId = currentUser.id;
 
-  const { data, error } = await supabaseClient
-    .from("conversations")
-    .select("id, user_id, agent_id, status, created_at, updated_at")
-    .eq("organization_id", ORGANIZATION_ID)
-    .eq("agent_id", currentUser.id)
-    .order("updated_at", { ascending: false });
+  try {
+    // Page the assigned conversation list so it is not silently capped by
+    // the project's PostgREST max-row setting.
+    const rows = [];
+    const pageSize = 500;
+    let offset = 0;
+    while (true) {
+      const { data: page, error } = await supabaseClient
+        .from("conversations")
+        .select("id, user_id, agent_id, status, created_at, updated_at")
+        .eq("organization_id", ORGANIZATION_ID)
+        .eq("agent_id", agentId)
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + pageSize - 1);
 
-  if (error) {
-    $("conversationList").innerHTML =
-      '<div class="muted">读取会话失败：' + escapeHTML(error.message) + '</div>';
-    return;
-  }
+      if (error) throw error;
+      if (requestId !== conversationLoadRequestId || currentUser?.id !== agentId) return;
+      if (page?.length) rows.push(...page);
+      if (!page || page.length < pageSize) break;
+      offset += pageSize;
+    }
 
-  conversations = data || [];
+    const nextConversations = rows;
+    const visitorNames = {};
+    const visitorIds = [
+      ...new Set(nextConversations.map(item => item.user_id).filter(Boolean))
+    ];
 
-  // 查询访客备注名称
-  const visitorNames = {};
-  const visitorIds = [
-    ...new Set(conversations.map(item => item.user_id).filter(Boolean))
-  ];
+    // Visitor notes are fetched in bounded batches to stay below URL/filter limits.
+    for (let start = 0; start < visitorIds.length; start += 200) {
+      const batch = visitorIds.slice(start, start + 200);
+      const { data: labels, error: labelError } = await supabaseClient
+        .from("visitor_labels")
+        .select("visitor_id, display_name")
+        .eq("agent_id", agentId)
+        .in("visitor_id", batch);
 
-  if (visitorIds.length > 0) {
-    const { data: labels, error: labelError } = await supabaseClient
-      .from("visitor_labels")
-      .select("visitor_id, display_name")
-      .eq("agent_id", currentUser.id)
-      .in("visitor_id", visitorIds);
-
-    if (!labelError && labels) {
-      labels.forEach(label => {
+      if (requestId !== conversationLoadRequestId || currentUser?.id !== agentId) return;
+      if (labelError) {
+        console.warn("访客备注读取失败：", labelError);
+        continue;
+      }
+      (labels || []).forEach(label => {
         visitorNames[label.visitor_id] = label.display_name;
       });
     }
-  }
 
-  // 只查询当前客服负责的会话中的未读消息
-  const unreadCounts = {};
-  const conversationIds = conversations.map(item => item.id);
+    // Exact HEAD counts return no message rows, avoiding transfer of every unread message.
+    // Limit concurrency to protect the Data API and connection pool.
+    const nextUnreadCounts = {};
+    let nextIndex = 0;
+    const workerCount = Math.min(8, nextConversations.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (nextIndex < nextConversations.length) {
+        const index = nextIndex++;
+        const conversation = nextConversations[index];
+        const { count, error: countError } = await supabaseClient
+          .from("messages")
+          .select("id", { count: "exact", head: true })
+          .eq("conversation_id", conversation.id)
+          .is("read_at", null)
+          .neq("sender_id", agentId);
 
-  if (conversationIds.length > 0) {
-    const { data: unreadMessages, error: unreadError } = await supabaseClient
-      .from("messages")
-      .select("conversation_id")
-      .in("conversation_id", conversationIds)
-      .is("read_at", null)
-      .neq("sender_id", currentUser.id);
+        if (requestId !== conversationLoadRequestId || currentUser?.id !== agentId) return;
+        if (countError) {
+          console.warn("未读消息计数失败：", conversation.id, countError);
+          // Keep the last known count rather than silently showing zero.
+          if (Object.prototype.hasOwnProperty.call(unreadCountsByConversation, conversation.id)) {
+            nextUnreadCounts[conversation.id] = unreadCountsByConversation[conversation.id];
+          }
+        } else {
+          nextUnreadCounts[conversation.id] = count || 0;
+        }
+      }
+    });
+    await Promise.all(workers);
+    if (requestId !== conversationLoadRequestId || currentUser?.id !== agentId) return;
 
-    if (!unreadError && unreadMessages) {
-      unreadMessages.forEach(message => {
-        unreadCounts[message.conversation_id] =
-          (unreadCounts[message.conversation_id] || 0) + 1;
+    conversations = nextConversations;
+    unreadCountsByConversation = nextUnreadCounts;
+
+    conversations.sort((a, b) => {
+      const aUnread = unreadCountsByConversation[a.id] || 0;
+      const bUnread = unreadCountsByConversation[b.id] || 0;
+      if (aUnread > 0 && bUnread === 0) return -1;
+      if (aUnread === 0 && bUnread > 0) return 1;
+      return new Date(b.updated_at || b.created_at) -
+             new Date(a.updated_at || a.created_at);
+    });
+
+    $("conversationCount").textContent = "(" + conversations.length + ")";
+    if (!conversations.length) {
+      $("conversationList").innerHTML =
+        '<div class="muted">目前还没有分配给你的会话</div>';
+      return;
+    }
+
+    $("conversationList").innerHTML = conversations.map(item => {
+      const shortId = item.user_id ? item.user_id.slice(0, 8) : "未知访客";
+      const displayName = visitorNames[item.user_id] || "访客 " + shortId;
+      const unreadCount = unreadCountsByConversation[item.id] || 0;
+      return `
+        <div class="conversation ${item.id === currentConversationId ? "active" : ""}"
+             data-id="${escapeHTML(item.id)}">
+          <div class="visitor-name">
+            ${escapeHTML(displayName)}
+            ${unreadCount ? `<span class="unread-badge">${unreadCount}</span>` : ""}
+          </div>
+          <div class="visitor-id">ID：${escapeHTML(item.user_id)}</div>
+          <div class="conversation-time">
+            ${escapeHTML(item.status)} · ${escapeHTML(formatTime(item.updated_at || item.created_at))}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    document.querySelectorAll(".conversation").forEach(element => {
+      element.addEventListener("click", () => {
+        openConversation(element.dataset.id);
       });
+    });
+  } catch (error) {
+    if (requestId === conversationLoadRequestId && currentUser?.id === agentId) {
+      console.error("客服会话列表刷新失败：", error);
+      // Preserve the last successfully rendered list during transient errors.
     }
   }
-
-  // 未读会话置顶，其余会话保持原有更新时间排序
-  conversations.sort((a, b) => {
-    const aUnread = unreadCounts[a.id] || 0;
-    const bUnread = unreadCounts[b.id] || 0;
-
-    if (aUnread > 0 && bUnread === 0) return -1;
-    if (aUnread === 0 && bUnread > 0) return 1;
-
-    return new Date(b.updated_at || b.created_at) -
-           new Date(a.updated_at || a.created_at);
-  });
-
-  $("conversationCount").textContent = "(" + conversations.length + ")";
-
-  if (!conversations.length) {
-    $("conversationList").innerHTML =
-      '<div class="muted">目前还没有分配给你的会话</div>';
-    return;
-  }
-
-  $("conversationList").innerHTML = conversations.map(item => {
-    const shortId = item.user_id
-      ? item.user_id.slice(0, 8)
-      : "未知访客";
-
-    const displayName = visitorNames[item.user_id] || "访客 " + shortId;
-
-    return `
-      <div class="conversation ${item.id === currentConversationId ? "active" : ""}"
-           data-id="${escapeHTML(item.id)}">
-        <div class="visitor-name">
-          ${escapeHTML(displayName)}
-          ${unreadCounts[item.id] ? `<span class="unread-badge">${unreadCounts[item.id]}</span>` : ""}
-        </div>
-        <div class="visitor-id">ID：${escapeHTML(item.user_id)}</div>
-        <div class="conversation-time">
-          ${escapeHTML(item.status)} · ${escapeHTML(formatTime(item.updated_at || item.created_at))}
-        </div>
-      </div>
-    `;
-  }).join("");
-
-  document.querySelectorAll(".conversation").forEach(element => {
-    element.addEventListener("click", () => {
-      openConversation(element.dataset.id);
-    });
-  });
 }
-
 
 async function openConversation(conversationId) {
   const requestId = ++conversationOpenRequestId;
