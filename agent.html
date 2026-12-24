@@ -993,7 +993,12 @@ async function restoreSession() {
       currentUser = null;
       $("loginPanel").style.display = "block";
       $("workspace").style.display = "none";
-      showLoginMessage("");
+
+      const isUnauthorizedAgent =
+        String(error && error.message || "").includes("当前账号不是 ACE888 的有效客服账号");
+      showLoginMessage(
+        isUnauthorizedAgent ? "" : "无法恢复登录状态，请重新登录。"
+      );
     }
   }
 }
