@@ -358,6 +358,7 @@ let currentConversationId = null;
 let conversations = [];
 let refreshTimer = null;
 let messageLoadRequestId = 0;
+let conversationOpenRequestId = 0;
   let messageRealtimeChannel = null;
   let lastRenderedMessagesKey = "";
 
@@ -465,20 +466,24 @@ async function loadConversations() {
     }
   }
 
-  // 查询所有访客未读消息
+  // 只查询当前客服负责的会话中的未读消息
   const unreadCounts = {};
+  const conversationIds = conversations.map(item => item.id);
 
-  const { data: unreadMessages, error: unreadError } = await supabaseClient
-    .from("messages")
-    .select("conversation_id")
-    .is("read_at", null)
-    .neq("sender_id", currentUser.id);
+  if (conversationIds.length > 0) {
+    const { data: unreadMessages, error: unreadError } = await supabaseClient
+      .from("messages")
+      .select("conversation_id")
+      .in("conversation_id", conversationIds)
+      .is("read_at", null)
+      .neq("sender_id", currentUser.id);
 
-  if (!unreadError && unreadMessages) {
-    unreadMessages.forEach(message => {
-      unreadCounts[message.conversation_id] =
-        (unreadCounts[message.conversation_id] || 0) + 1;
-    });
+    if (!unreadError && unreadMessages) {
+      unreadMessages.forEach(message => {
+        unreadCounts[message.conversation_id] =
+          (unreadCounts[message.conversation_id] || 0) + 1;
+      });
+    }
   }
 
   // 未读会话置顶，其余会话保持原有更新时间排序
@@ -532,6 +537,7 @@ async function loadConversations() {
 
 
 async function openConversation(conversationId) {
+  const requestId = ++conversationOpenRequestId;
   currentConversationId = conversationId;
   subscribeToAgentMessages(conversationId);
   
@@ -560,9 +566,12 @@ if (readError) {
   console.error("标记已读失败：", readError.message);
 }
 
+if (requestId !== conversationOpenRequestId || currentConversationId !== conversationId) return;
 await loadConversations();
+if (requestId !== conversationOpenRequestId || currentConversationId !== conversationId) return;
 await loadMessages(conversationId);
-  $("messageInput").focus();
+if (requestId !== conversationOpenRequestId || currentConversationId !== conversationId) return;
+$("messageInput").focus();
 }
 
 
@@ -830,8 +839,12 @@ $("loginForm").addEventListener("submit", async event => {
 $("sendForm").addEventListener("submit", async event => {
   event.preventDefault();
 
-  const content = $("messageInput").value.trim();
-  if (!content || !currentConversationId || !currentUser) return;
+  const input = $("messageInput");
+  const originalInputValue = input.value;
+  const content = originalInputValue.trim();
+  const conversationId = currentConversationId;
+  const senderId = currentUser?.id;
+  if (!content || !conversationId || !senderId) return;
 
   $("sendBtn").disabled = true;
 
@@ -839,17 +852,19 @@ $("sendForm").addEventListener("submit", async event => {
     const { error } = await supabaseClient
       .from("messages")
       .insert({
-        conversation_id: currentConversationId,
-        sender_id: currentUser.id,
+        conversation_id: conversationId,
+        sender_id: senderId,
         content: content
       });
 
     if (error) throw error;
 
-    $("messageInput").value = "";
-    await loadMessages(currentConversationId);
+    if (input.value === originalInputValue) input.value = "";
+    if (currentConversationId === conversationId) {
+      await loadMessages(conversationId);
+    }
     await loadConversations();
-    $("messageInput").focus();
+    if (currentConversationId === conversationId) input.focus();
 
   } catch (error) {
     alert("发送失败：" + error.message);
