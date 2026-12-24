@@ -372,6 +372,7 @@ let conversationOpenRequestId = 0;
   let messageRealtimeChannel = null;
   let lastRenderedMessagesKey = "";
 let agentMessageCursor = null;
+let renderedAgentMessageIds = new Set();
 
 const $ = id => document.getElementById(id);
 
@@ -570,6 +571,7 @@ async function openConversation(conversationId) {
   currentConversationId = conversationId;
   if (changedConversation) {
     agentMessageCursor = null;
+    renderedAgentMessageIds.clear();
     $("messages").innerHTML = "";
     lastRenderedMessagesKey = "";
     messageLoadRequestId++;
@@ -643,7 +645,7 @@ $("messageInput").focus();
     });
 }
 async function loadMessages(conversationId) {
-  if (!currentUser || !conversationId) return;
+  if (!currentUser || !conversationId || conversationId !== currentConversationId) return;
   const requestId = ++messageLoadRequestId;
   const messageBox = $("messages");
   const isInitialLoad = !agentMessageCursor || agentMessageCursor.conversationId !== conversationId;
@@ -702,6 +704,7 @@ async function loadMessages(conversationId) {
 
     if (isInitialLoad) {
       messageBox.innerHTML = "";
+      renderedAgentMessageIds.clear();
       if (!data.length) {
         messageBox.innerHTML = '<div class="empty">暂无聊天记录，可以发送第一条消息。</div>';
         agentMessageCursor = { conversationId, empty: true };
@@ -711,6 +714,7 @@ async function loadMessages(conversationId) {
 
     for (const message of data) {
       if (requestId !== messageLoadRequestId || conversationId !== currentConversationId) return;
+      if (renderedAgentMessageIds.has(message.id)) continue;
       const mine = message.sender_id === currentUser.id;
       let contentHTML = "";
 
@@ -743,6 +747,7 @@ async function loadMessages(conversationId) {
         '<div class="msg-time">' + escapeHTML(formatTime(message.created_at)) + '</div>';
       row.appendChild(body);
       messageBox.appendChild(row);
+      renderedAgentMessageIds.add(message.id);
     }
 
     if (data.length) {
