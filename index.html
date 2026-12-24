@@ -695,7 +695,7 @@ document.getElementById("verifyButton").addEventListener("click", async function
       document.getElementById("invitePage").style.display = "none";
       document.getElementById("chatPage").style.display = "block";
 
-      await loadAgents();
+      await loadAgents(code);
 
     } else {
       inviteResult.innerText = "邀请码错误，请重新输入。";
@@ -709,7 +709,7 @@ document.getElementById("verifyButton").addEventListener("click", async function
   }
 });
     // 加载客服列表
-async function loadAgents() {
+async function loadAgents(inviteCode) {
   const agentArea = document.getElementById("agentArea");
   const agentList = document.getElementById("agentList");
 
@@ -718,7 +718,8 @@ async function loadAgents() {
 
   try {
     const { data, error } = await supabaseClient.rpc(
-      "get_ace888_agents"
+      "get_ace888_agents",
+      { p_code: inviteCode }
     );
 
     if (error) throw error;
