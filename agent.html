@@ -647,17 +647,19 @@ async function openConversation(conversationId) {
 
 async function markConversationRead(conversationId) {
   if (!currentUser || !conversationId) return;
+  const agentId = currentUser.id;
   const { error } = await supabaseClient
     .from("messages")
     .update({ read_at: new Date().toISOString() })
     .eq("conversation_id", conversationId)
-    .neq("sender_id", currentUser.id)
+    .neq("sender_id", agentId)
     .is("read_at", null);
 
   if (error) {
     console.error("标记已读失败：", error.message);
     return;
   }
+  if (currentUser?.id !== agentId) return;
 
   unreadCountsByConversation[conversationId] = 0;
   renderConversationList();
