@@ -833,7 +833,8 @@ async function startConversation(agentId, agentNickname) {
   const messageList = document.getElementById("messageList");
   const sendButton = document.getElementById("sendButton");
 
-  const content = input.value.trim();
+  const originalInputValue = input.value;
+  const content = originalInputValue.trim();
 
   if (!content) {
     alert("请输入消息内容");
@@ -845,6 +846,7 @@ async function startConversation(agentId, agentNickname) {
     return;
   }
 
+  const conversationId = currentConversationId;
   sendButton.disabled = true;
 
   try {
@@ -857,17 +859,19 @@ async function startConversation(agentId, agentNickname) {
     const { error } = await supabaseClient
       .from("messages")
       .insert({
-        conversation_id: currentConversationId,
+        conversation_id: conversationId,
         sender_id: userData.user.id,
         content: content
       });
 
     if (error) throw error;
 
-    input.value = "";
+    if (input.value === originalInputValue) input.value = "";
 
-    // 发送成功后立即刷新消息
-    await loadMessages();
+    // 仅在仍处于原会话时刷新消息
+    if (currentConversationId === conversationId) {
+      await loadMessages();
+    }
 
   } catch (error) {
     alert("发送失败：" + error.message);
@@ -892,6 +896,8 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
     return;
   }
 
+  const targetConversationId = currentConversationId;
+
   if (file.size > 5 * 1024 * 1024) {
     alert("图片不能超过 5MB");
     event.target.value = "";
@@ -915,6 +921,7 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
 
     if (userError) throw userError;
     if (!userData.user) throw new Error("登录状态已失效");
+    const targetUserId = userData.user.id;
 
     const extension = {
       "image/jpeg": "jpg",
@@ -924,7 +931,7 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
     }[file.type];
 
     imagePath =
-      currentConversationId + "/" + crypto.randomUUID() + "." + extension;
+      targetConversationId + "/" + crypto.randomUUID() + "." + extension;
 
     // 上传图片到 Supabase Storage
     const { error: uploadError } = await supabaseClient
@@ -941,14 +948,16 @@ document.getElementById("imageInput").addEventListener("change", async (event) =
     const { error: insertError } = await supabaseClient
       .from("messages")
       .insert({
-        conversation_id: currentConversationId,
-        sender_id: userData.user.id,
+        conversation_id: targetConversationId,
+        sender_id: targetUserId,
         content: "IMAGE:" + imagePath
       });
 
     if (insertError) throw insertError;
 
-    await loadMessages();
+    if (currentConversationId === targetConversationId) {
+      await loadMessages();
+    }
     alert("图片发送成功");
 
   } catch (error) {
